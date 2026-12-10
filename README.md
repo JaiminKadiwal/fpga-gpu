@@ -1,25 +1,26 @@
 # fpga-gpu
 
-A small 3D graphics pipeline for the Artix-7 (Digilent Cmod A7-35T, `xc7a35tcpg236-1`): a vertex
-transform unit built on a systolic MAC array, a triangle rasterizer, a 320x240 framebuffer with VGA
-scanout, and a RISC-V soft core running C firmware.
+A small 3D graphics pipeline on a Digilent Cmod A7-35T (`xc7a35tcpg236-1`): a RISC-V soft core runs an
+original game in C and feeds triangles to hardware that transforms them on a systolic MAC array,
+rasterizes them into a 320 x 240 framebuffer, and drives a VGA monitor at 640 x 480.
 
-Work in progress. Only the blocks below exist and are verified so far.
+Work in progress. The design lives in [docs/](docs/README.md); what is built is in
+[docs/status.md](docs/status.md).
 
-## Current state
+## Built so far
 
 | Block | What it is | Verification |
 |---|---|---|
-| `mac` | signed DW x DW multiply + accumulator, sync clear and enable | SV testbench, cocotb vs Python model, formal no-overflow proof |
-| `pe` | output-stationary processing element | cocotb vs reference model |
-| `systolic_array` | N x N grid of PEs, C = A x B | cocotb vs NumPy |
+| `mac`, `pe`, `systolic_array` | N x N output-stationary signed MAC array | SV testbench, cocotb vs Python and NumPy, formal no-overflow proof |
+| `ctrl`, `skew_feeder` | tile FSM and operand skew with zero padding | cocotb vs cycle-contract and delay-line models, random resets |
+| `tile_engine` | one start, K operand steps in, C = A x B out, tiles back to back | cocotb vs NumPy at 4 sizes including N = 4, DW = 16, K = 4 (the transform size) |
 
-These three blocks come from [tensor-mac](https://github.com/JaiminKadiwal/tensor-mac), re-verified here.
+The array comes from [tensor-mac](https://github.com/JaiminKadiwal/tensor-mac) and is re-verified here.
 
-## Planned pipeline
+## Pipeline
 
 ```
- RISC-V + C firmware --> transform unit (4x4 matrix x vertex, on the MAC array)
+ RISC-V + C firmware --> transform (4x4 matrix x 4 vertices per tile on tile_engine)
                      --> perspective divide --> triangle rasterizer
                      --> framebuffer (BRAM, 320x240, 8 bpp) --> palette --> VGA 640x480
 ```
@@ -30,7 +31,15 @@ Tools: Icarus Verilog, Verilator, Yosys, SymbiYosys, z3, Python 3 with `requirem
 
 ```bash
 pip install -r requirements.txt
-make            # lint + SV testbench + cocotb regressions + formal proof
+make            # lint + SV testbench + every cocotb run + formal proof
+```
+
+## Layout
+
+```
+rtl/      files.f (compile order)  pkg/  tensor/   (video/, geom/, raster/, cpu/, platform/, top/ to come)
+tb/  dv/  formal/                  testbench, cocotb tests, formal jobs
+docs/                              spec, arch, interfaces, decisions, questions, verification, status
 ```
 
 ## License
