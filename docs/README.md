@@ -12,9 +12,10 @@ disagree, the doc wins and the code is the bug (or the doc gets a new decision f
 | [questions.md](questions.md) | design questions still open, with options; an answer becomes a decision |
 | [verification.md](verification.md) | how each block is checked, results, mutation tests, how to reproduce |
 | [status.md](status.md) | what is built and verified, what is next |
+| [video.md](video.md) | per-block design: VGA timing, framebuffer, swap, palette |
 | [tensor_core.md](tensor_core.md) | per-block design: matrix engine, tile FSM, skew feeder, cycle tables |
 
-Per-block design files (like `tensor_core.md`) are added as each block is designed: `video.md`,
+Per-block design files (like `tensor_core.md`) are added as each block is designed:
 `raster.md`, `cpu.md`, `firmware.md`.
 
 ## How a block gets built

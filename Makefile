@@ -1,7 +1,11 @@
 # fpga-gpu: `make` runs everything. Targets: lint sim cocotb formal clean
 RTL    := $(shell grep -v -e "^\s*\#" -e "^\s*$$" rtl/files.f)
-TOPS   := mac pe systolic_array ctrl skew_feeder tile_engine
+TOPS   := mac pe systolic_array ctrl skew_feeder tile_engine \
+          vga_timing framebuffer swap_ctrl palette test_pattern scanout video draw_demo
 PYTHON ?= python3
+
+# A 32 x 24 screen on a 40 x 30 frame: small enough to run many frames.
+SMALL := H_ACTIVE=32,H_FRONT=2,H_SYNC=3,H_BACK=3,V_ACTIVE=24,V_FRONT=1,V_SYNC=2,V_BACK=3
 
 # cocotb runs as top[:PARAMS]. Each block runs at its defaults, then at the sizes that matter:
 # N=1 (one PE), K=1 (load_o only in the start cycle), N=3 (odd size), and N=4 DW=16 K=4 (the transform unit size).
@@ -9,7 +13,9 @@ COCOTB_RUNS := mac pe \
                systolic_array systolic_array:N=3,K=4 \
                ctrl ctrl:N=1,K=3 ctrl:N=3,K=4 \
                skew_feeder skew_feeder:N=4,DW=16 \
-               tile_engine tile_engine:N=1,K=3 tile_engine:N=2,K=1 tile_engine:N=3,K=4 tile_engine:N=4,DW=16,K=4
+               tile_engine tile_engine:N=1,K=3 tile_engine:N=2,K=1 tile_engine:N=3,K=4 tile_engine:N=4,DW=16,K=4 \
+               vga_timing:$(SMALL) framebuffer framebuffer:WIDTH=16,HEIGHT=12 swap_ctrl palette \
+               video:$(SMALL) video draw_demo draw_demo:WIDTH=40,HEIGHT=24,BOX=8
 
 .PHONY: all lint sim cocotb formal clean
 all: lint sim cocotb formal

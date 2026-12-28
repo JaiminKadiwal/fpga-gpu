@@ -27,3 +27,10 @@ notes/
 CLAUDE.md
 AGENTS.md
 .claude/
+
+# FPGA build output (Vivado)
+build/
+.Xil/
+vivado*.jou
+vivado*.log
+clockInfo.txt

@@ -11,26 +11,34 @@ decision number. Ordered by what blocks the next piece of work.
 | Option | Memory | BRAM36 | Look |
 |---|---|---|---|
 | A. 320 x 240, 8 bits per pixel through a 256-color palette | 76,800 B | 19 | each pixel shown 2 x 2 on 640 x 480; 256 colors chosen by firmware |
-| B. 320 x 240, 4 bits per pixel, 16-color palette | 38,400 B | 10 | same resolution, 16 colors; leaves room for a second buffer (Q2) |
+| B. 320 x 240, 4 bits per pixel, 16-color palette | 38,400 B | 10 (two buffers: 20) | same resolution, 16 colors; leaves room for a second buffer (Q2) |
 | C. 160 x 120, 12 bits per pixel direct color | 28,800 B | 10 | 4 x 4 blocks on screen, 4,096 colors, no palette |
 | D. No framebuffer: draw each pixel as it is scanned out (like VGA Pong) | 0 | 0 | only works for a few objects per line; triangles from a CPU don't fit |
 
-Recommendation: **A**. 3D needs shading levels per color, which 16 colors starve; 160 x 120 makes
-triangle edges very blocky. A costs 19 of 50 blocks, which still fits.
+BRAM36 counts are from Vivado 2026.1 synthesis. The 10 and 19 need the RTL to split the memory into banks;
+written as one plain array, Vivado takes 12 and 24. Two 4-bit buffers in one array take 20 as they are.
 
-*Answer:*
+Recommendation: **B, together with Q2-C**. The two questions share one memory budget: A looks better in a
+still picture, but two A buffers leave 2 of 50 blocks spare. The cost of B is shading: 16 colors for the whole
+scene, for example a few base colors with 3 to 4 shades each. Firmware can change the palette, so the 16
+can differ per level. C makes triangle edges very blocky.
+
+*Answer:* **B** (2026-12-28), decision [D009](decisions.md).
 
 ### Q2: Tearing: what does the screen show while a frame is being drawn?
 
 | Option | Cost | Effect |
 |---|---|---|
-| A. One buffer, firmware only draws during vertical blanking | 0 extra BRAM | blanking is 45 lines x 800 = 36,000 pixel clocks (1.4 ms): enough to clear and draw a small scene at 1 pixel/clock, not a busy one |
+| A. One buffer, firmware only draws during vertical blanking | 0 extra BRAM | does not fit at 1 pixel per clock: blanking is 45 lines x 800 = 36,000 pixel clocks (1.4 ms) and clearing 320 x 240 alone takes 76,800 |
 | B. One buffer, draw any time | 0 | visible tearing when objects move |
-| C. Two buffers, swap at vertical blanking | second buffer: 19 more BRAM36 with Q1-A (38 total), 10 with Q1-B | no tearing at any drawing speed; with Q1-A that plus palette, CPU RAM and the divide table is 48 of 50 |
+| C. Two buffers, swap at vertical blanking | second buffer: 19 more BRAM36 with Q1-A (38 total), 10 with Q1-B (20 total) | no tearing at any drawing speed. With palette, CPU RAM and the divide table: 48 of 50 with Q1-A, 29 of 50 with Q1-B |
 
-Recommendation: **A first**, measure, move to **C with Q1-B** only if scenes don't fit in blanking.
+Recommendation: **C with Q1-B**. Drawing gets the whole frame, 800 x 525 = 420,000 clocks. Clearing takes
+76,800 of them, which leaves 343,200, enough to cover the screen about 4 times. A frame that takes longer
+shows the old picture for one more refresh instead of tearing. A could only work by clearing several pixels per
+clock through a wider memory, and all drawing would still have to fit in what is left of the 1.4 ms.
 
-*Answer:*
+*Answer:* **C** (2026-12-28), decision [D010](decisions.md).
 
 ### Q3: Hidden surfaces: which triangle wins when two overlap?
 
@@ -47,16 +55,11 @@ small game.
 
 ### Q4: VGA scanout interface
 
-Proposed contract between scanout and framebuffer: scanout drives `fb_addr` (17 bits, y x 320 + x)
-and reads `fb_data` (8 bits) one clock later (BRAM read latency); a `vblank` level tells the drawing
-side when it may write (Q2-A). Scanout reads each framebuffer pixel for 2 x 2 screen pixels
-(`x = h_count / 2`, `y = v_count / 2`).
+Contract in [video.md](video.md): scanout reads the framebuffer again for every screen pixel (no line
+buffer, because the read port is otherwise idle), pixels reach the pins 2 clocks after the timing counter, and
+the swap uses a request and acknowledge handshake.
 
-Open details: do pixel and line doubling read the BRAM again for every screen pixel, or keep a
-320-pixel line buffer and read each row once? Reuse the Pong `vga_timing` design (in VHDL there) as
-the reference for the SV version?
-
-*Answer:*
+*Answer:* approved (2026-12-28), decision [D013](decisions.md).
 
 ## Clocks
 
@@ -64,13 +67,13 @@ the reference for the SV version?
 
 | Option | Effect |
 |---|---|
-| A. Everything on the 25.175 MHz pixel clock (like VGA Pong) | no clock crossings; transform 8.3 M vertices/s and fill 25 M pixels/s are still 70x and 5x what 60 fps needs; CPU at 25 MHz |
+| A. Everything on the 25.175 MHz pixel clock (like VGA Pong) | no clock crossings; transform 7.7 M vertices/s and fill 25 M pixels/s are still 64x and 5x what 60 fps needs; CPU at 25 MHz |
 | B. 25.175 MHz for scanout, ~100 MHz for CPU, transform and raster | 4x faster drawing and CPU; the dual-port framebuffer is the crossing for pixels, `vblank` needs a 2-flop synchronizer, timing closure at 100 MHz is real work |
 
 Recommendation: **A**. The margins say speed isn't the limit yet; one clock removes a whole class of
 bugs. Switch to B only if the CPU or fill rate measures too slow.
 
-*Answer:*
+*Answer:* **A** (2026-12-28), decision [D011](decisions.md).
 
 ## Transform unit
 
@@ -104,7 +107,8 @@ Recommendation: **A** first (simple, testable from C), B when vertex counts grow
 | B. VexRiscv | ~1,000 to 2,500 LUTs | ~1 cycle per instruction | generated from SpinalHDL; faster, more setup |
 | C. Our own RV32I | unknown | unknown | most resume value, most time; risk to the schedule |
 
-Recommendation: **A** to get firmware running; C later as its own project if time allows.
+Recommendation: **A** to get firmware running; C later as its own project if time allows. To be confirmed
+when the CPU work starts.
 
 *Answer:*
 
@@ -113,8 +117,8 @@ Recommendation: **A** to get firmware running; C later as its own project if tim
 ### Q9: Review the tile control decisions T005 to T011
 
 Made while building `ctrl` and `skew_feeder` (2026-12-10): clear on start (T005), delay line per
-lane (T006), `load_o` (T007), zero padding instead of a per-tile reset (T008), N = 1 skip (T009),
-packed ports (T010), one compile list (T011). Each needs a yes, or a change. Reasoning in
+lane (T006), `load_o` (T007), zero padding instead of a per-tile reset (T008), N = 1 skip (T009,
+since replaced by T012), packed ports (T010), one compile list (T011). Each needs a yes, or a change. Reasoning in
 [decisions.md](decisions.md#tensor-core) and [tensor_core.md](tensor_core.md).
 
 *Answer:*
