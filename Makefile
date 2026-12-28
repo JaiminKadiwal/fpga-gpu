@@ -4,19 +4,20 @@ TOPS   := mac pe systolic_array ctrl skew_feeder tile_engine
 PYTHON ?= python3
 
 # cocotb runs as top[:PARAMS]. Each block runs at its defaults, then at the sizes that matter:
-# N=1 (no drain, no delay lines), N=3 (odd size), and N=4 DW=16 K=4 (the transform unit size).
+# N=1 (one PE), K=1 (load_o only in the start cycle), N=3 (odd size), and N=4 DW=16 K=4 (the transform unit size).
 COCOTB_RUNS := mac pe \
                systolic_array systolic_array:N=3,K=4 \
                ctrl ctrl:N=1,K=3 ctrl:N=3,K=4 \
                skew_feeder skew_feeder:N=4,DW=16 \
-               tile_engine tile_engine:N=1,K=3 tile_engine:N=3,K=4 tile_engine:N=4,DW=16,K=4
+               tile_engine tile_engine:N=1,K=3 tile_engine:N=2,K=1 tile_engine:N=3,K=4 tile_engine:N=4,DW=16,K=4
 
 .PHONY: all lint sim cocotb formal clean
 all: lint sim cocotb formal
 
 lint:
 	@for t in $(TOPS); do verilator --lint-only -Wall --top-module $$t $(RTL) || exit 1; done
-	@echo "lint clean: $(TOPS)"
+	@for t in ctrl tile_engine; do verilator --lint-only -Wall -GN=1 -GK=1 --top-module $$t $(RTL) || exit 1; done
+	@echo "lint clean: $(TOPS), and the control path at N=1 K=1"
 
 sim:
 	@mkdir -p sim
@@ -31,7 +32,7 @@ cocotb:
 	done
 
 formal:
-	cd formal && sby -f -d out/mac mac.sby
+	cd formal && sby -f --prefix out/mac mac.sby
 
 clean:
 	rm -rf sim dv/sim_build dv/__pycache__ dv/results.xml formal/out

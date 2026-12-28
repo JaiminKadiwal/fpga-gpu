@@ -1,5 +1,5 @@
 """ctrl: random start pulses (also while busy) and rare resets, every output checked every cycle
-against a model written from the cycle contract in docs/ctrl.md, not from the RTL's states."""
+against a model written from the cycle contract in docs/tensor_core.md, not from the RTL's states."""
 import random
 
 import cocotb
@@ -22,8 +22,8 @@ class CtrlModel:
 
     def outputs(self, start):
         if self.t is None:
-            return dict(clear_o=int(start), en_o=0, load_o=0, done_o=0, busy_o=0)
-        return dict(clear_o=0, en_o=int(self.t < LAT), load_o=int(self.t < K),
+            return dict(clear_o=int(start), en_o=0, load_o=int(start), done_o=0, busy_o=0)
+        return dict(clear_o=0, en_o=int(self.t < LAT), load_o=int(self.t < K - 1),
                     done_o=int(self.t == LAT), busy_o=1)
 
     def step(self, start, rst):
@@ -46,7 +46,7 @@ async def ctrl_contract(dut):
 
     model = CtrlModel()
     checks = tiles = 0
-    for _ in range(N_CYCLES):
+    for cycle in range(N_CYCLES):
         await Timer(1, unit="ns")                      # off the edge: drive, settle, sample
         start = int(rng.random() < 0.3)
         rst = int(rng.random() < 0.01)
@@ -56,7 +56,7 @@ async def ctrl_contract(dut):
         exp = model.outputs(start)
         for name, value in exp.items():
             got = int(getattr(dut, name).value)
-            assert got == value, f"t={model.t} start={start}: {name} got {got} exp {value}"
+            assert got == value, f"cycle {cycle}: t={model.t} start={start}: {name} got {got} exp {value}"
             checks += 1
         tiles += exp["done_o"]
         await RisingEdge(dut.clk_i)

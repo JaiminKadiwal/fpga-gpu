@@ -23,37 +23,40 @@ async def mac_scoreboard(dut):
     dut.rst_i.value = 0
 
     await RisingEdge(dut.clk_i)
-    depth = 0
+    depth = 0          # enabled cycles since the last clear
+    full = 0           # times the accumulator held K products
     check = 0
     #declaring accumulator
     accumulator = 0
+    product = 0        # the last a*b, added one enabled cycle later
+    rng = random.Random(1)
     for cycle in range(N_CYCLES):
-        if random.random() < 0.1:  
-            a = random.choice([-128, 127])
+        if rng.random() < 0.1:  
+            a = rng.choice([-128, 127])
         else:
-            a = random.randint(-128, 127)
+            a = rng.randint(-128, 127)
 
-        if random.random() < 0.1:  
-            b = random.choice([-128, 127])
+        if rng.random() < 0.1:  
+            b = rng.choice([-128, 127])
         else:
-            b = random.randint(-128, 127)
+            b = rng.randint(-128, 127)
         
-        enable = 1 if random.random() < 0.80 else 0
-        reset  = 1 if random.random() < 0.05 else 0
-        clear  = 1 if random.random() < 0.20 else 0
-        if depth == K:
+        enable = 1 if rng.random() < 0.80 else 0
+        reset  = 1 if rng.random() < 0.05 else 0
+        clear  = 1 if rng.random() < 0.20 else 0
+        if depth == K + 1:      # K products are in: the last one is added one enabled cycle later
             clear = 1
             depth = 0
 
-        if reset:
+        if reset or clear:
             accumulator = 0
-            depth = 0
-        elif clear:
-            accumulator = 0
+            product = 0
             depth = 0
         elif enable:
-            accumulator = accumulator + (a*b)
+            accumulator = accumulator + product
+            product = a*b
             depth += 1
+            full += depth == K + 1
 
         dut.a_i.value = a
         dut.b_i.value = b
@@ -73,4 +76,5 @@ async def mac_scoreboard(dut):
         
 
     assert check != 0, "vacuous pass: no checks performed"
+    assert full != 0, "the accumulator never held K products"
     dut._log.info(f"scoreboard OK: {check} Multiply and add checked")
