@@ -24,9 +24,6 @@ Thumbs.db
 LEARNING.md
 ROADMAP.md
 notes/
-CLAUDE.md
-AGENTS.md
-.claude/
 
 # FPGA build output (Vivado)
 build/

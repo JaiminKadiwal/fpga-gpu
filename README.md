@@ -1,11 +1,14 @@
 # fpga-gpu
 
-A small 3D graphics pipeline on a Digilent Cmod A7-35T (`xc7a35tcpg236-1`): a RISC-V soft core runs an
-original game in C and feeds triangles to hardware that transforms them on a systolic MAC array,
-rasterizes them into a 320 x 240 framebuffer, and drives a VGA monitor at 640 x 480.
+A small 3D graphics pipeline for the Digilent Cmod A7-35T (`xc7a35tcpg236-1`), in progress.
 
-Work in progress. The design lives in [docs/](docs/README.md); what is built is in
-[docs/status.md](docs/status.md).
+**Working in simulation:** the matrix engine and the VGA video path. The video path meets timing in Vivado
+but has not run on the board yet.
+
+**Planned:** a triangle rasterizer, vertex transforms on the matrix engine, and a RISC-V soft core running
+an original game in C.
+
+The design lives in [docs/](docs/README.md); progress is in [docs/status.md](docs/status.md).
 
 ## Built so far
 
@@ -18,7 +21,7 @@ Work in progress. The design lives in [docs/](docs/README.md); what is built is 
 
 The array comes from [tensor-mac](https://github.com/JaiminKadiwal/tensor-mac) and is re-verified here.
 
-## Pipeline
+## Planned pipeline
 
 ```
  RISC-V + C firmware --> transform (4x4 matrix x 4 vertices per tile on tile_engine)
