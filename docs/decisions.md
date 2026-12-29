@@ -269,6 +269,99 @@ Cost: 2 BRAM36 until then, and the cube only plays its loop.
 
 The board top shows the cube instead of the still triangle.
 
+### D030: PicoRV32 is the CPU
+
+*Status: Accepted (2026-12-29). Answers Q8.*
+
+A small RV32 core in one Verilog file: 917 LUTs by default and 2,019 with every option on, by its README. At 4 to 5 clocks per
+instruction it runs about 80,000 to 105,000 instructions per frame, and sending 300 vertices and 300 triangles takes about 3% of a frame. It is simple
+to simulate and to follow in a waveform. Cost: VexRiscv is about 2.3 times faster, and the project was archived in September 2026, so a bug in the core
+is ours to fix. The bus, registers and C code don't depend on this core, so a faster one can replace it.
+
+### D031: PicoRV32 is an unchanged copy in the repo
+
+*Status: Accepted (2026-12-29). Answers Q23.*
+
+`third_party/picorv32/` holds `picorv32.v` and its license at commit `ef203c2`, the last one before the project was archived. The only tag, v1.0, is from
+2019 and lacks later bug fixes. A submodule or a download would leave a plain clone unable to build (D006). The file is never edited: options are parameters.
+Cost: an update is a copy by hand.
+
+### D032: 32 KB of block RAM for program and data
+
+*Status: Accepted (2026-12-29). Answers Q24.*
+
+One memory for code, constants, variables and the stack: 8 BRAM36, which brings the design to 28.5 of 50. 300 vertices and 300 triangles take 3 KB of it, and a
+small game's code is guessed at 10 to 20 KB. The size is a parameter. Cost: a larger program needs a rebuild with 64 KB, or the slower SRAM outside the FPGA.
+
+### D033: The program is part of the bitstream
+
+*Status: Accepted (2026-12-29). Answers Q25.*
+
+The firmware build writes a hex file that sets the memory's starting contents, and simulation loads the same file. No extra hardware and no loader. Cost: a change in the C code
+needs a full Vivado build, about 95 seconds. A loader over UART can be added later in C, if the UART can receive.
+
+### D034: A FIFO between the CPU and the geometry unit
+
+*Status: Accepted (2026-12-29). Answers Q26.*
+
+Matrix entries, vertices and triangles wait in one queue of 1,024 words, in the order the CPU wrote them, so the CPU prepares the next frame while this one is drawn.
+At 300,000 clocks of drawing per frame that gives the CPU up to 420,000 clocks instead of about 120,000. One queue, because separate ones would let the next frame's
+vertices overwrite corners that waiting triangles still need. A write stalls the CPU only when the queue is full, so nothing is lost. Cost: 1 BRAM36, up to one more
+frame between a button and the screen, and the program has to wait for the swap once per frame so that it doesn't run ahead. Drawing itself gets no faster.
+
+### D035: Register map
+
+*Status: Accepted (2026-12-29). Answers Q27.*
+
+The map in [cpu.md](cpu.md#register-map): every matrix entry, vertex half and triangle has its own address and goes through the FIFO; palette, counters, buttons and the
+error flag act at once. `SWAPS` paces the frames and `REFRESHES` gives the game a steady 60 steps per second even when drawing takes too long. A bad access
+reads as 0, writes nothing and sets `ERROR`, so it can't hang the CPU. Cost: a palette change shows in the middle of a picture unless the program times it.
+
+### D036: The C code computes the matrices, with multiply and divide in the core
+
+*Status: Accepted (2026-12-29). Answers Q28.*
+
+Stored matrices can't follow a player. In C a matrix takes an estimated 3,000 to 4,000 clocks, so 10 objects take 7 to 10% of a frame. The core has its fast
+multiplier, fast shifter and divider on: 1,488 LUTs and 4 DSPs in Vivado 2026.1 synthesis, against 935 and 0 for the plain core. Numbers are fixed point and sine
+comes from a table. Cost: 553 LUTs, 359 of them for the divider, which only saves time in physics and in printing numbers.
+
+### D037: UART both ways at 115,200 baud, with 64-byte FIFOs
+
+*Status: Accepted (2026-12-29). Answers Q29.*
+
+Sending shows what the program does on the board, where nothing else can be seen when the screen stays black. Receiving lets the PC keyboard control a game before buttons
+are wired, and keeps a program loader possible (D033). 8 data bits, no parity, 1 stop bit, 219 clocks per bit, 0.2% slow. The FIFOs keep a line of text
+from holding up the CPU for a fifth of a frame. Cost: about 150 LUTs (estimate). A received byte that finds its FIFO full is lost.
+
+### D038: The number of buttons waits for the game
+
+*Status: Accepted (2026-12-29). Answers Q30 for now.*
+
+Which buttons are needed depends on the game. Until then the board's own 2 are connected. The register has room for 8 and the block takes the number as a
+parameter, so adding buttons means pins and one number. Buttons that don't exist read as not pressed.
+
+### D039: CPU system contract
+
+*Status: Accepted (2026-12-29). Answers Q31.*
+
+[cpu.md](cpu.md): `cpu_bus` accepts every access on exactly one clock edge and answers one clock later, and only a full FIFO makes an access wait. No interrupts: a game loop looks at
+the counters, buttons and UART once per frame. A crashed program lights an LED. `cube_feeder` and `video_demo` stay as a board test without the CPU. Cost: one clock
+of waiting per access, so an add takes 4 clocks instead of 3.
+
+### D040: The compiled program is committed, and CI compiles it too
+
+*Status: Accepted (2026-12-29). Answers Q32.*
+
+`fw/<name>/<name>.hex` is in the repo, so tests and Vivado work without a RISC-V compiler. It carries a checksum of its C code and compiler flags, which `make` compares. CI runs every
+test on the committed files, then installs GCC for RISC-V from Ubuntu, compiles the C code and runs the system tests on that. Cost: a generated file in the repo, and two GCC versions that may give different code, both tested.
+
+### D041: The end of a frame is a triangle without area
+
+*Status: Accepted (2026-12-29). Answers Q33.*
+
+`gfx_end_frame` sends one extra triangle with three equal corners and `last` set. The rasterizer skips it and swaps (D021). Otherwise the program would have to mark its final triangle before
+sending it, which is awkward when objects are drawn by separate functions. Cost: about 7 clocks and one queue word per frame.
+
 ## Tensor core
 
 Moved from tensor-mac with their reasoning. Block design: [tensor_core.md](tensor_core.md).

@@ -1,0 +1,3 @@
+// Third-party file: not held to this project's lint rules.
+`verilator_config
+lint_off -file "*picorv32.v"

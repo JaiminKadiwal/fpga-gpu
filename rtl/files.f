@@ -1,6 +1,7 @@
 # RTL compile order, one path per line, relative to the repo root.
 # Packages first: every module that imports them must come after.
 rtl/pkg/tmac_pkg.sv
+rtl/pkg/cpu_pkg.sv
 rtl/tensor/mac.sv
 rtl/tensor/pe.sv
 rtl/tensor/systolic_array.sv
@@ -21,6 +22,17 @@ rtl/video/palette.sv
 rtl/video/test_pattern.sv
 rtl/video/scanout.sv
 rtl/video/video.sv
+third_party/picorv32/picorv32.v
+rtl/cpu/cpu_bus.sv
+rtl/cpu/cpu_ram.sv
+rtl/cpu/gpu_queue.sv
+rtl/cpu/sys_regs.sv
+rtl/cpu/fifo.sv
+rtl/cpu/uart_tx.sv
+rtl/cpu/uart_rx.sv
+rtl/cpu/cpu_system.sv
+rtl/platform/buttons.sv
+rtl/top/gpu.sv
 boards/cmod_a7/triangle_demo.sv
 boards/cmod_a7/cube_feeder.sv
 boards/cmod_a7/cube_demo.sv

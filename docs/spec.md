@@ -8,7 +8,7 @@ Each requirement is testable and names how it is checked. Status: **Met** (verif
 
 | ID | Requirement | Checked by | Status |
 |---|---|---|---|
-| S1 | Runs on the Digilent Cmod A7-35T (`xc7a35tcpg236-1`) within 20,800 LUTs, 90 DSPs, 50 BRAM36 | Vivado utilization report | Open |
+| S1 | Runs on the Digilent Cmod A7-35T (`xc7a35tcpg236-1`) within 20,800 LUTs, 90 DSPs, 50 BRAM36 | Vivado utilization report | Met in Vivado |
 | S2 | Drives a VGA monitor at 640 x 480, 60 Hz | monitor locks; scope on hsync/vsync | Open |
 | S3 | Shows an original game whose logic runs as C firmware on a soft CPU | on the board | Open |
 | S4 | Draws flat-shaded triangles transformed by a 4 x 4 matrix with perspective | `test_cube_demo`: pictures vs a Python model | Met in simulation |
@@ -54,6 +54,20 @@ Each requirement is testable and names how it is checked. Status: **Met** (verif
 | G7 | 17 clocks per vertex, 4 per triangle | `test_geometry`, every block test | Met |
 | G8 | Meets 25.175 MHz on the Cmod A7-35T | Vivado timing report | Met |
 
-## Video, CPU, firmware
+## CPU and firmware
 
-The video path follows [video.md](video.md). Requirements for the CPU and firmware are written when their questions are answered.
+| ID | Requirement | Checked by | Status |
+|---|---|---|---|
+| C1 | Runs C compiled for RV32IM from 32 KB of RAM, with byte, halfword and word access | `test_cpu_ram`, `test_cpu_system` (`fw/selftest`) | Met |
+| C2 | Every access takes effect exactly once and is answered; only a write to a full FIFO waits | formal proof `formal/cpu_bus.sby`, `test_cpu_bus` | Met |
+| C3 | Matrix entries, vertices and triangles reach the geometry unit in the order written, none lost, repeated or changed | formal proof `formal/gpu_queue.sby` (8 words), `test_gpu_queue`, `test_cpu_system` | Met |
+| C4 | A bad access changes nothing, reads as 0 and sets `ERROR` | `test_cpu_bus`, `test_cpu_system` | Met |
+| C5 | UART at 115,200 baud both ways, 64 bytes each way in the background | `test_uart_tx`, `test_uart_rx`, `test_cpu_system` | Met in simulation |
+| C6 | Buttons without bounce: a level counts once two reads 5 ms apart agree | `test_buttons`, at 20 clocks between reads | Met in simulation; the 125,875 clocks for 5 ms by calculation |
+| C7 | The program is at most one finished frame ahead of the screen | `test_cpu_system` (`fw/cube`) | Met |
+| C8 | The cube computed in C moves on every refresh | `test_gpu`: three refreshes at the pins, and the drawing time for all 256 angles from the clock counts in raster.md | Met in simulation |
+| C9 | The whole GPU meets 25.175 MHz on the Cmod A7-35T | Vivado timing report | Met |
+
+## Video
+
+The video path follows [video.md](video.md).

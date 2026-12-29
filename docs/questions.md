@@ -319,16 +319,204 @@ vertex. It changes two things said earlier: no flag on the last vertex (Q7), and
 
 ### Q8: Which RISC-V core?
 
-| Option | Size | Speed | Notes |
+Sizes and speeds are from each project's README. DMIPS/MHz is a benchmark score per MHz: higher is faster.
+
+| Option | LUTs, 7-series | DMIPS/MHz | Notes |
 |---|---|---|---|
-| A. PicoRV32 | ~1,000 to 2,000 LUTs | ~4 cycles per instruction | one Verilog file, widely used, easy to simulate with Icarus |
-| B. VexRiscv | ~1,000 to 2,500 LUTs | ~1 cycle per instruction | generated from SpinalHDL; faster, more setup |
-| C. Our own RV32I | unknown | unknown | most resume value, most time; risk to the schedule |
+| A. PicoRV32 | 917 by default, 2,019 with every option on | 0.52 with multiply, divide and a fast shifter, about 4 clocks per instruction | ISC license; one Verilog file; archived by its owner in September 2026, so no more fixes |
+| B. VexRiscv | 504 (small) to 1,418 (with multiply and a fast shifter) | 0.52 (small) to 1.21 | written in SpinalHDL, so changing an option needs that toolchain, and the Verilog is generated |
+| C. Ibex | not given for FPGAs | not given (2.47 CoreMark/MHz with a 3-clock multiplier) | Apache 2.0; SystemVerilog, many files |
+| D. Our own RV32I | unknown | unknown | most to learn, most time; risk to the schedule |
 
-Recommendation: **A** to get firmware running; C later as its own project if time allows. To be confirmed
-when the CPU work starts.
+At 4 to 5 clocks per instruction, A runs about 80,000 to 105,000 instructions in the 420,000 clocks of a frame. Sending a vertex takes about 28
+clocks (Q7) and a triangle about 18 (Q20), so 300 vertices and 300 triangles take about 13,800 clocks, 3% of a frame.
 
-*Answer:*
+Recommendation: **A**. It is small, fast enough, and simple to simulate and to follow in a waveform. The archiving matters little, because
+the repo keeps a fixed copy either way. B is about 2.3 times faster and is the one to swap in if the game runs out of CPU time;
+the registers and the C code would stay the same.
+
+*Answer:* **A** (2026-12-29), decision [D030](decisions.md).
+
+### Q23: How does PicoRV32's source come into the repo?
+
+| Option | In the repo | Cost |
+|---|---|---|
+| A. A copy in `third_party/picorv32/` | `picorv32.v` (95 KB) and its license file `COPYING`, both unchanged, plus a short note with the source and commit | a copy to update by hand, but the project is archived, so no updates come |
+| B. A git submodule | a link to a commit | a plain clone gets an empty folder and `make` fails until the submodule is fetched; depends on the original staying online |
+| C. Downloaded by `make` | a URL and a checksum | the first build needs the network; depends on the original staying online |
+
+Which version, for all three: the last commit, `ef203c2` (September 2026), or the only tag, v1.0 (2019). `picorv32.v` changed after v1.0,
+including fixes to timer interrupts, the `fence` instruction and RV32E shifts.
+
+Recommendation: **A at `ef203c2`**. The repo then stands alone for anyone who clones it. The file stays unedited, options are set only by parameters,
+and the README names it as third-party code under the ISC license.
+
+*Answer:* **A** at `ef203c2` (2026-12-29), decision [D031](decisions.md).
+
+### Q24: How much memory for the program and its data?
+
+One block RAM memory holds code, constants, variables and the stack. Everything else in the design takes 20.5 of the 50 BRAM36 once
+`cube_feeder` is gone.
+
+| Option | BRAM36 | Total | Left |
+|---|---|---|---|
+| A. 16 KB | 4 | 24.5 | 25.5 |
+| B. 32 KB | 8 | 28.5 | 21.5 |
+| C. 64 KB | 16 | 36.5 | 13.5 |
+
+Scene data is small: a vertex is 6 bytes and a triangle 4, so 300 of each are 3 KB. Code is the larger part: 10 to 20 KB is a guess for a
+small game without a C library. The board's 512 KB SRAM is outside the FPGA and 8 bits wide, so it would be slower and needs a controller.
+
+Recommendation: **B**, with the size as a parameter. Going to 64 KB later changes one number in the hardware and one in the linker script.
+
+*Answer:* **B** (2026-12-29), decision [D032](decisions.md).
+
+### Q25: How does the program get into the memory?
+
+| Option | After a change in the C code | Hardware | Notes |
+|---|---|---|---|
+| A. Part of the bitstream: the compiler's output is a hex file that sets the memory's starting contents | a full Vivado build, about 95 seconds (measured for `video_demo`), then program the board | none | simulation loads the same file, so it runs exactly what the board runs |
+| B. A small loader program receives the game over UART | about 3 seconds for 32 KB at 115,200 baud | UART receive, and memory set aside for the loader | the loader still comes in as in A; a program sent this way is lost at power off |
+
+Recommendation: **A**. 95 seconds is short enough, and there is nothing extra to build or test. B can be added later as C code only, if the UART can receive.
+
+*Answer:* **A** (2026-12-29), decision [D033](decisions.md).
+
+### Q26: What happens when the CPU writes and the geometry unit isn't ready?
+
+Matrix entries and vertices wait a few dozen clocks at most. Triangles can wait long: the background takes 76,800 clocks to draw, one more triangle fits
+behind it, and after the frame's last triangle the rasterizer waits for the picture swap, up to a whole frame.
+
+| Option | In C | Hardware | Effect |
+|---|---|---|---|
+| A. The write stalls: the CPU stands still until the port takes it | one plain write | almost none | nothing can be lost, but the CPU does nothing while it waits |
+| B. A status bit: the program checks it before every write | a read and a branch before each write, about 13 more clocks | one readable register, and a rule for a write that comes too early | the CPU can do other work while it waits, but a forgotten check loses data |
+| C. A FIFO holds writes until the unit takes them; a write stalls only when it is full | one plain write | 1 BRAM36 for 1,024 words, and the logic to hand them out in order | the CPU prepares the next frame while this one is drawn; it has to wait for the swap itself or it runs many frames ahead |
+
+C must be one queue for all three kinds of write. With separate ones, the next frame's vertices could overwrite corners that waiting triangles still need.
+
+The game will be heavy, so the CPU's time matters. With A the CPU mostly works and waits in turn with the drawing; with C they work side by side. Clocks left for
+the CPU at 60 frames per second:
+
+| Drawing takes | A. Stall | C. FIFO |
+|---|---|---|
+| 154,416 (the cube, worst case) | about 265,000 | up to 420,000 |
+| 300,000 (a heavy scene, assumed) | about 120,000, or 24,000 to 30,000 instructions | up to 420,000, or 84,000 to 105,000 instructions |
+
+C doesn't make drawing faster: a scene that takes more than 420,000 clocks to draw drops to 30 frames per second either way.
+
+300 vertices at 2 words each, 300 triangles and 10 matrices of 12 entries are 1,020 words, so 1,024 words hold about one heavy frame. A larger frame
+still works, because the FIFO empties while it is being filled.
+
+Recommendation: **C**. It costs 1 of the 21.5 free BRAM36 and gives the CPU about 3.5 times the time in a heavy scene. Costs: up to one more frame between a button and
+the screen (17 ms), and the program has to wait for the swap once per frame, which one library function does.
+
+*Answer:* **C** (2026-12-29), decision [D034](decisions.md).
+
+### Q27: Which registers does the program see?
+
+| Address | Name | Access | Meaning |
+|---|---|---|---|
+| `0x0000_0000` to `0x0000_7FFF` | RAM | read, write | 32 KB, bytes and halfwords too |
+| `0x1000_0000` + 4 x (4 x row + column) | `MATRIX` | write, queued | one entry, Q4.12 in bits 15:0 |
+| `0x1000_0040` | `VERTEX_XY` | write, queued | x in 15:0, y in 31:16, Q8.8 |
+| `0x1000_0044` | `VERTEX_Z` | write, queued | z in 15:0, corner number in 23:16; this write sends the vertex |
+| `0x1000_0048` | `TRIANGLE` | write, queued | corner numbers in 7:0, 15:8, 23:16, color in 27:24, `cull` in 28, `last` in 29 |
+| `0x2000_0000` + 4 x color number | `PALETTE` | write | color in 11:0 (red, green, blue, 4 bits each), on screen at once |
+| `0x3000_0000` | `SWAPS` | read | pictures shown since reset |
+| `0x3000_0004` | `REFRESHES` | read | screen refreshes since reset, 60 per second |
+| `0x3000_0008` | `BUTTONS` | read | one bit per button, 1 while pressed, already debounced |
+| `0x3000_000C` | `ERROR` | read, write to clear | 1 after a bad access |
+| `0x4000_0000` | UART | | its own question |
+
+- **Queued** writes go through the FIFO in order (D034). The others act at once.
+- **End of a frame**: the program sends the triangle with `last`, then waits until `SWAPS` shows that at most one of its frames is unfinished.
+- **Time**: `REFRESHES` gives the game a steady 60 steps per second even when a frame takes too long to draw.
+- **Bad accesses**: an unmapped address, or a byte or halfword write to a register, does nothing, reads as 0 and sets `ERROR`. The CPU never hangs on one.
+
+Recommendation: this map. Each kind of thing has its own address, so a write needs no command code and no order of setup, except the two halves of
+a vertex. Sending a whole vertex takes 2 writes and a triangle 1.
+
+*Answer:* approved (2026-12-29), decision [D035](decisions.md).
+
+### Q28: Who computes the matrices?
+
+An object's matrix combines its own turn and position with the camera and the perspective. In C that is about 80 multiplies.
+
+| Option | Clocks per object | Cost | Notes |
+|---|---|---|---|
+| A. C at run time, with multiply and divide in the core | 3,000 to 4,000 (estimate) | 553 LUTs and 4 DSPs more than the plain core | objects and camera go wherever the player goes |
+| B. A, without the divider | as A | 194 LUTs and 4 DSPs more | a divide becomes a library routine, several hundred clocks (estimate) against 40 |
+| C. Stored matrices, as in `cube_feeder` | about 170, only to send 12 entries | 32 bytes each: 256 of them fill 8 KB, a quarter of the memory | only plays back fixed movement, so it can't follow a player |
+
+LUTs are from Vivado 2026.1 synthesis of the core alone: 935 plain, 1,129 with multiply and a fast shifter, 1,488 with divide too. Clocks per instruction are
+from simulating the core with a memory that answers one clock later, as block RAM does: add 4, multiply 6, load and store 7, divide 40.
+An estimate for one step of a matrix multiply is two loads, a multiply, a shift and an add: 28 clocks.
+
+10 objects take 30,000 to 40,000 clocks, 7 to 10% of a frame. Numbers are fixed point (Q4.12), and sine comes from a table of 256 steps per turn, 512 bytes.
+
+Recommendation: **A**. A game needs it, and the whole core stays at 7% of the LUTs. The divider helps with physics and with printing numbers.
+
+*Answer:* **A** (2026-12-29), decision [D036](decisions.md).
+
+### Q29: UART: which directions, and how fast?
+
+The board's USB cable also carries a serial port to the PC.
+
+| Option | Hardware (estimates) | Gives |
+|---|---|---|
+| A. Transmit only | about 60 LUTs | the program prints text |
+| B. Transmit and receive | about 150 LUTs | also keys typed on the PC, so a game can be played before any buttons are wired, and the loader of Q25 stays possible |
+
+At 115,200 baud one character takes 87 us, which is 2,190 clocks. A line of 40 characters is 87,400 clocks, 21% of a frame, if the CPU waits for it. A 64-byte FIFO
+in each direction avoids that: the line is written in a few hundred clocks and goes out by itself. The CPU stalls only when it is full.
+
+| Baud | Clocks per bit at 25.175 MHz | Speed error |
+|---|---|---|
+| 115,200 | 219 | -0.2% |
+| 921,600 | 27 | +1.2% |
+
+Recommendation: **B at 115,200 baud**, 8 data bits, no parity, 1 stop bit, with a 64-byte FIFO each way. It is the usual terminal setting and the smaller error. The speed is a parameter.
+
+*Answer:* **B** at 115,200 baud (2026-12-29), decision [D037](decisions.md).
+
+### Q30: How many buttons?
+
+| Option | Wiring | Notes |
+|---|---|---|
+| A. The board's 2 buttons | none | too few to move in 3D |
+| B. 8: the board's 2 and 6 on the header pins | one wire per button and a shared ground; the FPGA's own pull-up resistors hold the lines high | up, down, left, right and two actions; a button that isn't wired reads as not pressed |
+
+Every button goes through two flip-flops and a debounce, which reads all of them together every 5 ms and accepts a level seen twice in a row: about 40 LUTs for all 8 (estimate).
+
+Recommendation: **B**. The six can be wired any time later without changing the design, and until then the keyboard does the job (D037).
+
+*Answer:* depends on the game, decided with it. The 2 board buttons for now (2026-12-29), decision [D038](decisions.md).
+
+### Q31: CPU system structure, ports and timing
+
+Contract in [cpu.md](cpu.md): one bus block that accepts every access on exactly one clock edge, a queue in block RAM in front of the geometry unit, no interrupts, and an LED
+that shows a crashed program.
+
+*Answer:* approved (2026-12-29), decision [D039](decisions.md).
+
+### Q32: How do CI and people who clone the repo get the compiled program?
+
+| Option | A clone needs a RISC-V compiler | CI notices C code that doesn't build |
+|---|---|---|
+| A. Commit the hex file, CI also compiles the C code and tests the result | no | yes |
+| B. Commit it, CI uses it as it is | no | no |
+| C. Don't commit it | for every system test and Vivado build | yes |
+
+Recommendation: **A**, with a check that fails when the hex file is older than the C code.
+
+*Answer:* **A** (2026-12-29), decision [D040](decisions.md).
+
+### Q33: Review the end-of-frame triangle
+
+Made while writing the firmware (2026-12-29): `gfx_end_frame` sends an extra triangle without area to end the frame ([D041](decisions.md)). Needs a yes, or a change.
+
+*Answer:* yes (2026-12-29), decision [D041](decisions.md).
 
 ## Tensor core review
 

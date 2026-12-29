@@ -18,10 +18,10 @@ sources = [ROOT / line.strip() for line in (ROOT / "rtl" / "files.f").read_text(
 parameters = {}
 for item in filter(None, os.environ.get("PARAMS", "").split(",")):
     name, value = item.split("=")
-    parameters[name.strip()] = int(value)
+    parameters[name.strip()] = int(value) if value.lstrip("-").isdigit() else f'"{value}"'
 
 # One build folder per run, so that runs can go side by side.
-build_dir = HERE / "sim_build" / "_".join([toplevel] + [f"{k}{v}" for k, v in parameters.items()])
+build_dir = HERE / "sim_build" / "_".join([toplevel] + [f"{k}{Path(str(v).strip(chr(34))).stem}" for k, v in parameters.items()])
 
 runner = get_runner("icarus")
 runner.build(sources=sources, hdl_toplevel=toplevel, parameters=parameters,

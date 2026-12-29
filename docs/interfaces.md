@@ -149,6 +149,39 @@ until `ready`. No `ready` depends on a `valid`.
 | `busy_o` of `persp_divide` | 1 | level: a vertex is being divided, or its result is on the outputs |
 | `corners_done_i` | 1 | level: every vertex taken so far is stored |
 
+## CPU system
+
+Contract, register map and clock table in [cpu.md](cpu.md).
+
+| Port of `cpu_system` | Dir | Width | Meaning |
+|---|---|---|---|
+| `mat_*`, `vtx_*`, `tri_*` | | | drive the three input ports of `geometry` above |
+| `pal_wr_en_o`, `pal_wr_idx_o`, `pal_wr_rgb_o` | out | 1, 4, 12 | to the write port of `palette` |
+| `swap_ack_i`, `vblank_start_i` | in | 1 | from the video path, counted |
+| `buttons_i` | in | 8 | level: debounced, 1 while pressed |
+| `uart_rx_i`, `uart_tx_o` | in, out | 1 | serial lines, 1 when idle |
+| `trap_o` | out | 1 | level: the core has stopped, until reset |
+
+| Between the blocks | Width | Meaning |
+|---|---|---|
+| `mem_valid_i`, `mem_ready_o` | 1 | the core's access, held until `ready`, which lasts one clock |
+| `mem_addr_i`, `mem_wdata_i`, `mem_wstrb_i`, `mem_rdata_o` | 32, 32, 4, 32 | one `wstrb` bit per byte; 0 means a read |
+| `ram_en_o`, `pal_en_o`, `error_clear_o`, `rx_ready_o`, `bad_o` of `cpu_bus` | 1 | pulse: this access is accepted in this clock; `bad_o` for one that does nothing |
+| `queue_valid_o`, `tx_valid_o` of `cpu_bus` | 1 | level: a write to this FIFO, held until there is room |
+| `queue_ready_i`, `tx_ready_i` | 1 | level: room in the FIFO |
+| `ram_rdata_i` of `cpu_bus`, `rdata_o` of `cpu_ram` | 32 | the word read, one clock after `en`; not meaningful after a write |
+| `en_i`, `wstrb_i`, `addr_i`, `wdata_i` of `cpu_ram` | 1, 4, 13, 32 | an access in this clock; `addr_i` counts words, `wstrb_i` as above |
+| `reg_i`, `rdata_o` of `sys_regs` (`regs_rdata_i` of `cpu_bus`) | 2, 32 | register number, and its value in the same clock |
+| `bad_i`, `error_clear_i` of `sys_regs` | 1 | pulse: set and clear `ERROR`; setting wins |
+| `rx_valid_i`, `rx_data_i` of `cpu_bus` | 1, 8 | level: the oldest received byte, taken by `rx_ready_o` |
+| `in_*`, `out_*` of `fifo` | 1, 1, WIDTH | ready/valid at both ends; a byte written in clock t is at an empty FIFO's output in t + 1 |
+| `in_reg_i`, `in_data_i` of `gpu_queue` | 5, 32 | word number in the map (0 to 15 matrix, 16 to 18 the others) and the data |
+| `in_valid_i`, `in_ready_o`, `in_data_i` of `uart_tx` | 1, 1, 8 | one byte; ready when idle |
+| `out_valid_o`, `out_data_o` of `uart_rx` | 1, 8 | pulse: a byte has arrived |
+| `btn_i`, `buttons_o` of `buttons` | N, 8 | pins, and debounced levels |
+
+`gpu` has the clock, reset, `buttons_i`, the UART lines, `trap_o` and the VGA pins. `FILE` is the program's hex file and `CLKS_PER_BIT` the UART speed.
+
 ## Rasterizer
 
 Contract and cycle table in [raster.md](raster.md). `FB_W` and `FB_H` are parameters, 320 and 240 by default:

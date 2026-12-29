@@ -3,3 +3,6 @@
 
 # Language bar: count the RTL as the primary language; the cocotb tests stay in the repo
 dv/** linguist-detectable=false
+
+# Third-party code
+third_party/** linguist-vendored

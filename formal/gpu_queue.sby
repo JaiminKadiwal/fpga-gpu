@@ -1,0 +1,24 @@
+# SymbiYosys job: no write to the geometry unit is lost, repeated, changed or passed by another (docs/cpu.md, "Queue"). Properties
+# are in the `ifdef FORMAL block of gpu_queue. 8 words instead of 1,024: the pointers work the same at any power of 2.
+
+[tasks]
+prf
+reach
+
+[options]
+prf: mode prove
+prf: depth 14
+reach: mode cover
+reach: depth 30
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal -sv cpu_pkg.sv gpu_queue.sv
+chparam -set DEPTH 8 gpu_queue
+prep -top gpu_queue
+
+[files]
+../rtl/pkg/cpu_pkg.sv
+../rtl/cpu/gpu_queue.sv

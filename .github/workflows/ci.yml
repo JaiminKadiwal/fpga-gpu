@@ -5,8 +5,8 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - name: Python packages
@@ -18,3 +18,9 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Lint, SV testbench, cocotb, formal
         run: make PYTHON="$PY"
+      - name: RISC-V compiler
+        run: sudo apt-get update && sudo apt-get install -y gcc-riscv64-unknown-elf
+      - name: Compile the firmware and run it
+        run: |
+          make firmware
+          make cocotb PYTHON="$PY" COCOTB_RUNS="gpu cpu_system:CLKS_PER_BIT=16 cpu_system:CLKS_PER_BIT=16,FILE=fw/selftest/selftest.hex"

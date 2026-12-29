@@ -1,0 +1,23 @@
+# SymbiYosys job: every access is done exactly once and then answered, whatever the core and the FIFOs do (docs/cpu.md,
+# "Bus timing"). Properties are in the `ifdef FORMAL block of cpu_bus.
+
+[tasks]
+prf
+reach
+
+[options]
+prf: mode prove
+prf: depth 5
+reach: mode cover
+reach: depth 10
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal -sv cpu_pkg.sv cpu_bus.sv
+prep -top cpu_bus
+
+[files]
+../rtl/pkg/cpu_pkg.sv
+../rtl/cpu/cpu_bus.sv

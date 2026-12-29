@@ -1,4 +1,4 @@
-# Cmod A7-35T pins for video_demo: 12 MHz clock, BTN0, VGA Pmod (2 bits per color) on JA.
+# Cmod A7-35T pins for video_demo and gpu_top: 12 MHz clock, BTN0, VGA Pmod (2 bits per color) on JA.
 set_property -dict { PACKAGE_PIN L17 IOSTANDARD LVCMOS33 } [get_ports clk12_i]
 create_clock -name clk12 -period 83.333 [get_ports clk12_i]
 

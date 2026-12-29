@@ -34,12 +34,28 @@ were applied by hand and are not part of `make`.
 | `cube_demo` | cocotb, three frames in a row at the VGA pins, each the next picture; the stored matrices vs the cube turned in floating point, largest corner error 0.085 pixels | 640 x 480 | 3,784,096 checks |
 | `cube_demo` | cocotb, pictures in the framebuffer far apart in the loop, all 6 faces seen in each run | `FRAME_STEP` 51, 113 | 4 pictures, 311,296 checks each |
 | `triangle_demo` | cocotb, one whole frame at the VGA pins, from the triangle's corners to the colors | 640 x 480 | 1,260,000 checks |
+| `cpu_bus` | cocotb, every output on every clock vs the register map: every register read and written, all byte patterns, unmapped addresses and near misses, full FIFOs, accesses back to back, resets mid-access | | 968,600 checks, 47,582 accesses |
+| `cpu_bus` | formal: every access is done exactly once and then answered, by one block, and only a write to a full FIFO waits | | proven, k-induction |
+| `cpu_ram` | cocotb, random byte, halfword and word accesses vs a Python dictionary; the starting contents vs the hex file | 32 KB | 10,866 checks |
+| `gpu_queue` | cocotb, every output on every clock vs a list: random writes and stalls, full and empty, resets; the two-clock delay and one word per clock | 1,024 and 8 words | 390,613 and 391,251 checks |
+| `gpu_queue` | formal: no word lost, repeated, changed or overtaken, an offer is held until taken | 8 words | proven, k-induction |
+| `sys_regs`, `fifo` | cocotb, every output on every clock vs counters and a list, resets; the counters wrap around at 2^32 | FIFO of 64 and 5 | 80,000 checks; 55,683 and 53,751 |
+| `uart_tx` | cocotb, the line on every clock vs the frame format, back to back, resets mid-byte | 219 and 16 clocks per bit | 87,600 and 32,000 checks |
+| `uart_rx` | cocotb, a sender up to 3% fast or slow (1.5% at 16), noise, bytes without a stop bit, resets mid-byte | 219 and 16 clocks per bit | 80 and 300 cases |
+| `buttons` | cocotb, bouncing presses vs a list of reads | 2 and 8 buttons, 20 clocks between reads | 8,000 checks each |
+| `cpu_system` | cocotb, `fw/selftest` on the real core: memory, arithmetic, clocks per instruction, startup code, poses and their limits, registers, 1,300 triangles into the queue of 1,024, 120 characters into the UART, two keys; 11 runs, 5 of them cut off by a reset (a write waiting for the full queue or the full UART FIFO, a received byte not read yet, and random moments); 70 bytes into a receive FIFO of 64 | 16 clocks per bit | 9,915 and 64 checks |
+| `cpu_system` | cocotb, `fw/cube`: 292 frames of everything sent to the geometry unit; matrices and vertices vs a Python model, the triangles equal in every frame and checked as a picture in every 8th, all 6 faces; one frame ahead and no more; pause by button and key | 16 clocks per bit | 2,856,498 checks |
+| `gpu` | cocotb, the compiled `fw/cube` on the whole design: three refreshes in a row at the VGA pins, each the next picture, the writes behind them and the printed text. The matrix model vs the cube turned in floating point for all 256 angles: largest corner error 0.096 pixels, at most 154,416 of 420,000 clocks to draw | 640 x 480 | 3,780,199 and 4,352 checks |
 
 The model in `dv/raster_model.py` asks every pixel of the screen on its own, with no bounding box and no steps, and
 applies the top-left rule by moving the pixel center an infinitely small amount instead of subtracting 1.
 
 The geometry models in `dv/geometry_model.py` use Python integers and fractions: no long division, no added 8 W. `cube_demo` saves its pictures as
 `sim/cube_<matrix>.png`. `cube_feeder` has no test of its own; the `cube_demo` runs cover it.
+
+The register map in `dv/cpu_model.py` is typed in from [cpu.md](cpu.md) and not shared with the RTL or the C header. `dv/cube_model.py` computes the
+cube's matrices from the formats in [firmware.md](firmware.md). `test_gpu` saves what it sees at the pins as `sim/gpu_<picture>.png`. PicoRV32 itself has no
+block test here: the programs run on it are its test. The random tests of the CPU system use seed 1; `SEED=2 make cocotb` tries another.
 
 `test_pattern` and `scanout` have no test of their own; the two `video` runs cover them. The video models are in
 `dv/video_model.py` and follow [video.md](video.md).
@@ -102,21 +118,40 @@ Deliberately broken RTL, each run against the test that should catch it:
 | `geometry`: triangles don't wait for the divider | `test_geometry`, formal | corner read before it is written |
 | `cube_feeder`: frame stands still; no cull; `last` one triangle early; one triangle wound the wrong way; matrix entries one late; no background | `test_cube_demo` | wrong pixels |
 | `swap_ctrl`: acknowledges but never swaps | `test_cube_demo` | wrong picture at the pins |
+| `cpu_bus`: accepts again while `ready` is high; accepts during a reset; never answers a bad access | `test_cpu_bus`, formal | done twice or at the wrong time, or no answer |
+| `cpu_bus`: ignores a full queue, or a full UART FIFO | `test_cpu_bus`, formal, `test_cpu_system` | the program gets past a full queue; text missing |
+| `cpu_bus`: reading the program waits for a full queue; a read of a queue register counts as a write | `test_cpu_bus`, formal | wrong ready |
+| `cpu_bus`: byte writes reach the registers; map one word too long; palette readable; any write clears `ERROR`; empty UART reads 0; RAM twice as large | `test_cpu_bus` (`test_cpu_system` also sees the byte writes and the empty UART) | wrong block, or wrong data |
+| `gpu_queue`: one word too many; shows a word before it is written; reads the old pointer | `test_gpu_queue`, formal | wrong ready, word lost or repeated |
+| `gpu_queue`: one word fewer; vertex not held; row and column swapped; x and y overwritten; not emptied by a reset | `test_gpu_queue` | wrong ready or data |
+| `sys_regs`: a picture counted on every clock of the acknowledge | `test_sys_regs`, `test_cpu_system` | wrong count |
+| `sys_regs`: clearing `ERROR` beats a new error | `test_sys_regs` | flag lost |
+| `cpu_ram`: halfword writes one byte; lane 3 follows lane 2 | `test_cpu_ram` | wrong word |
+| `uart_tx`: no stop bit; a bit one clock short | `test_uart_tx` | wrong line |
+| `uart_rx`: a line that stays low is a new start; noise is a start; stop bit not checked; sampled at the edge of the bit | `test_uart_rx` | byte lost or invented. The first was a real bug, found by this test |
+| `fifo`: accepts when full | `test_fifo`, `test_cpu_system` | wrong count |
+| `buttons`: one read is enough | `test_buttons` | bounce gets through |
+| `cpu_system`: no divider in the core; received bytes stay in the FIFO | `test_cpu_system` | the program stops; the same key twice |
+| `cpu_system`: palette entry from the wrong bits. `gpu`: refreshes not connected | `test_gpu` | wrong background; count stays 0 |
+| firmware: never waits for the swap, or waits for its own picture; turns rounded down, or the other way; variables not set again at a reset | `test_cpu_system` | wrong number of words waiting, wrong matrix, self-test fails |
+| firmware: other triangles from the second frame on; far objects not refused | `test_cpu_system` | differs from frame 0; self-test fails |
+| firmware: one triangle wound the wrong way | `test_gpu` | hole in the cube |
 
 In the reset mutants of `pe`, `ctrl`, `skew_feeder` and the geometry blocks the registers also start at 0, so the failure comes from the missing reset and not
 from unknown values at power-up.
 
 ## Board build
 
-`video_demo` for the Cmod A7-35T, Vivado 2026.1, by `boards/cmod_a7/build.tcl`. **Not yet run on the board.**
+Cmod A7-35T, Vivado 2026.1, by `boards/cmod_a7/build.tcl`. **Not yet run on the board.**
 
 | Build | Setup slack | LUTs | Registers | BRAM36 | DSP |
 |---|---|---|---|---|---|
-| `video_demo` with the cube, routed, 25.175 MHz (39.7 ns) | 19.6 ns (hold 0.046 ns) | 1,621 | 1,267 | 22.5 of 50 | 16 of 90 |
+| `gpu_top`: the GPU with its CPU, routed, 25.175 MHz (39.7 ns) | 19.5 ns (hold 0.037 ns) | 3,308 | 2,741 | 29.5 of 50 | 20 of 90 |
+| `video_demo` with the stored cube, routed, 25.175 MHz | 19.6 ns (hold 0.046 ns) | 1,621 | 1,267 | 22.5 of 50 | 16 of 90 |
 | `geometry` alone, synthesis only | | 771 | 1,104 | 0.5 | 12 |
 | `rasterizer` alone, synthesis only | | 905 | 477 | 0 | 4 |
 
-`cube_feeder` takes 2 of the BRAM36, the framebuffer 20 and the corner memory half of one. The engine's 4 multipliers for the unused matrix
+In `video_demo`, `cube_feeder` takes 2 of the BRAM36, the framebuffer 20 and the corner memory half of one. The engine's 4 multipliers for the unused matrix
 row are removed, which leaves 12 of 16. The rasterizer's RTL has two multipliers. Vivado spends the other DSPs on a second copy of one product and on a subtraction.
 
 `clock_gen` uses the Xilinx MMCM and is only checked by this build, not in simulation.
@@ -126,8 +161,10 @@ row are removed, which leaves 12 of 16. The rasterizer's RTL has two multipliers
 ```bash
 make                    # lint, SV testbench, every cocotb run, formal
 make cocotb             # just the cocotb runs listed in COCOTB_RUNS
-vivado -mode batch -source boards/cmod_a7/build.tcl    # writes build/video_demo.bit
+make firmware           # compile the C programs again (needs GCC for RISC-V, see firmware.md)
+vivado -mode batch -source boards/cmod_a7/build.tcl    # writes build/gpu_top/gpu_top.bit; -tclargs video_demo for the other
 cd dv && MODULE=test_tile_engine TOPLEVEL=tile_engine PARAMS=N=3,K=4 python sim.py
+cd dv && MODULE=test_cpu_system TOPLEVEL=cpu_system PARAMS=CLKS_PER_BIT=16,FILE=fw/selftest/selftest.hex python sim.py
 ```
 
 `PARAMS` sets the RTL parameters (through `dv/sim.py`) and the Python model's sizes (through

@@ -16,7 +16,7 @@ Turns 3D vertices into triangles for the rasterizer. Decisions D003 and D023 to 
 | `rtl/geom/persp_divide.sv` | X / W and Y / W, and whether the corner can be drawn |
 | `rtl/geom/tri_assembly.sv` | the 256 corners; looks up three per triangle and drops triangles that can't be drawn |
 | `rtl/geom/geometry.sv` | connects the three |
-| `boards/cmod_a7/cube_feeder.sv` | stands in for the CPU: sends the cube every frame (D028) |
+| `boards/cmod_a7/cube_feeder.sv` | sends the cube every frame without a CPU (D028), for `video_demo` |
 | `boards/cmod_a7/cube_matrices.py` | writes the 256 matrices to `cube_matrices.hex` |
 
 ## Math

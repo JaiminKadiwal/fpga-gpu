@@ -17,7 +17,7 @@ def params(defaults):
     p = dict(defaults)
     for item in filter(None, os.environ.get("PARAMS", "").split(",")):
         name, value = item.split("=")
-        p[name.strip()] = int(value)
+        p[name.strip()] = int(value) if value.lstrip("-").isdigit() else value
     return p
 
 
