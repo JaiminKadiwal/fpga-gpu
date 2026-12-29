@@ -1,0 +1,24 @@
+# SymbiYosys job: the long division gives floor(4096 X / W) and the right "can be drawn" flag for every input. Inputs are
+# narrowed from 34 to 6 bits to keep the proof small; the logic is the same at every width. A division takes 17 clocks,
+# so an induction window of 20 always contains the whole of it.
+
+[tasks]
+prf
+reach
+
+[options]
+prf: mode prove
+reach: mode cover
+depth 20
+
+[engines]
+smtbmc z3
+
+[script]
+read -define FORMAL=1
+read -sv persp_divide.sv
+chparam -set IN_W 6 persp_divide
+prep -top persp_divide
+
+[files]
+../rtl/geom/persp_divide.sv

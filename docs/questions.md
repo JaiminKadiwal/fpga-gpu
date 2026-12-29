@@ -187,23 +187,133 @@ bugs. Switch to B only if the CPU or fill rate measures too slow.
 
 ### Q6: Vertex and matrix number format (DW = 16)
 
-| Option | Range | Step | Notes |
-|---|---|---|---|
-| A. Everything Q8.8 | -128 to 127.996 | 1/256 | one format; a rotation entry like cos 30 = 0.866 becomes 222/256 = 0.867, error 0.14% |
-| B. Matrix Q2.14, vertices Q10.6 | matrix -2 to 2, vertex -512 to 512 | 1/16,384 and 1/64 | better rotation precision and wider world; product is Q12.20, shift by 14 to get Q10.6 back |
+One matrix does everything before the divide: rotate and scale the object, move it (the 4th column), and set up the
+perspective. Row 4 gives w, the distance in front of the camera. Its first two rows also hold the zoom and the screen
+center, divided by 256 so they fit: screen x = 256 x (row 1 result) / w. The matrix engine keeps all 34 bits of each sum, so only
+the inputs are rounded.
 
-Both give `ACC_W = 34` at K = 4. Recommendation: **A** to start (simplest to debug, error well under a
-pixel), B if the world needs coordinates past 127.
+The 4th column is the hard part. The distance to an object is a number like 5 or 50, while a rotation entry never passes 1.
+The 4th column is multiplied by the vertex's 4th value, normally 1. Making that a larger constant lets a small entry hold
+a large distance.
 
-*Answer:*
+| Option | Matrix entry | Vertex | 4th value | Distance range, step | Worst error at distance 3 / 8 |
+|---|---|---|---|---|---|
+| A. Everything Q8.8 | -128 to 128, step 1/256 | -128 to 128, step 1/256 | 1 | 128, 1/256 | 1.4 / 0.33 pixels |
+| B. Matrix Q2.14, vertex Q10.6 | -2 to 2, step 1/16,384 | -512 to 512, step 1/64 | 1 | **2: does not fit** | |
+| B with a larger 4th value | as B | as B | 256 | 512, 1/64 | 2.5 / 0.64 pixels |
+| C. Matrix Q4.12, vertex Q8.8 | -8 to 8, step 1/4,096 | -128 to 128, step 1/256 | 16 | 128, 1/256 | 0.66 / 0.16 pixels |
+
+Errors are the largest of 100,000 random rotations and points inside a cube of half size 1, with a 60 degree view, against
+floating point, without the divide's own error. Rasterizer corners have steps of 1/16 pixel (D016).
+
+Recommendation: **C**. Half the error of A up close, and far less on large objects (half size 30 at distance 90: 0.08 pixels
+against 1.2), for the same hardware, because all options are 16 x 16 multiplies. Entries up to 8
+leave room to zoom or enlarge an object up to 7 times inside the matrix. Cost: two formats to keep apart, and whoever builds the matrix
+divides the 4th column by 16.
+
+*Answer:* **C** (2026-12-28), decision [D023](decisions.md).
 
 ### Q7: How do vertices reach the transform unit?
 
-A. The CPU writes 4 vertices and the matrix into registers and starts a tile. B. The CPU writes a
-vertex list into a BRAM buffer and the transform unit streams through it on its own.
-Recommendation: **A** first (simple, testable from C), B when vertex counts grow.
+The matrix engine works on 4 vertices at once and needs all 4 before it starts, so something has to collect them.
 
-*Answer:*
+| Option | How | Cost | Notes |
+|---|---|---|---|
+| A. Registers and a start bit | the sender writes 4 vertices into registers, starts a tile, waits, writes the next 4 | 192 register bits | the sender has to know about groups of 4 and poll for the end |
+| B. A vertex memory | the sender fills a memory once, then says "transform these"; the unit reads them itself | 1 BRAM36 (512 vertices) and an address counter | an unchanged object is not sent again; the memory needs managing |
+| C. A stream | the sender hands over one vertex at a time with ready/valid, like the rasterizer's triangle port; the unit collects 4 and starts by itself | 192 register bits and a 2-bit counter | B's memory can be put in front later without changing the unit |
+
+Time is not the limit. The engine needs 13 clocks for 4 vertices. A PicoRV32 loop that copies a vertex takes about 28 clocks each
+(2 loads, 2 stores, an add and a branch, from the clocks per instruction in its README): 56,000 clocks for
+2,000 vertices, 13% of a frame.
+
+Recommendation: **C**. The cube feeder and later the CPU drive the same port, and neither knows about groups of 4. A vertex count that is
+not a multiple of 4 needs a flag on the last vertex.
+
+*Answer:* **C**, with B's memory in front of it later if the CPU needs it (2026-12-28), decision [D024](decisions.md).
+
+### Q18: How is the divide by w done?
+
+Each vertex needs two divides, x / w and y / w. The inputs are the engine's exact 34-bit sums. The result is a 16-bit rasterizer
+corner in steps of 1/16 pixel (D016).
+
+| Option | Clocks per vertex | Largest error | Cost (estimates) |
+|---|---|---|---|
+| A. Reciprocal table: look up 1 / w, multiply x and y by it | 1, after a few clocks of delay | 0.16 pixels at the right screen edge, 1.0 at the end of the corner range | 1 BRAM18, 2 to 4 DSPs, a shifter to bring w into the table's range |
+| B. A, with a straight line between table entries | as A | 0.002 and 0.015 pixels at the same places | A plus 1 DSP and a second table read |
+| C. Long division, one result bit per clock, x and y side by side | about 18 | none | no BRAM, no DSP, 200 to 300 LUTs |
+
+Table errors are for 1,024 entries of 18 bits, before the final rounding to 1/16 pixel, which every option has. The CPU takes about 28 clocks to send a vertex (Q7), so C
+is not the slowest step. 2,000 vertices take 36,000 clocks, 8.6% of a frame.
+
+Recommendation: **C**. It is exact, so the tests can demand every bit instead of allowing a tolerance, and it uses none of the scarce memory.
+A or B can replace it behind the same handshake if vertices ever arrive faster.
+
+*Answer:* **C** (2026-12-28), decision [D025](decisions.md).
+
+### Q19: What happens to a triangle with a corner that can't be drawn?
+
+Two kinds of corner have no usable screen position:
+- **w <= 0**: beside or behind the camera. The divide would flip it to the wrong side of the screen, or divide by 0.
+- **Outside -2,048 to 2,047.94 pixels**: does not fit the rasterizer's corners (Q11). With a 60 degree view this is a point more than about
+  9 times as far sideways as it is in front, so mostly points very close to the camera.
+
+| Option | Cost | Effect |
+|---|---|---|
+| A. Drop the whole triangle | one flag per vertex | a triangle that reaches past the camera disappears at once |
+| B. Cut it at the camera and keep the visible part | extra divides and multiplies per cut edge, one triangle can become two, x, y and w of every vertex kept at full width (estimate: 500 to 1,000 LUTs, some DSPs) | correct picture |
+| C. Pretend w is a small positive number | a comparison | nothing disappears, but the triangle has the wrong shape |
+
+Recommendation: **A**. The cube never comes near the camera. In a game, what matters is that triangles near the camera are small. Example: camera 1.5
+units above a floor, looking level. The nearest visible floor is 2.6 units away, so a floor of 1 x 1 tiles never loses a visible tile,
+while one large floor triangle would vanish. B can be added later between the transform and the rasterizer.
+No separate "nearest distance" setting is needed: w > 0 and the corner range cover every case the divide can't handle.
+
+*Answer:* **A** (2026-12-28), decision [D026](decisions.md).
+
+### Q20: Who puts the finished vertices together into triangles?
+
+The transform unit produces screen corners one vertex at a time. The rasterizer wants three corners, a color and two flags. A cube has 8
+vertices and 12 triangles, so each vertex is used by several triangles.
+
+| Option | Vertices to transform, cube | Sender's work per triangle (PicoRV32, estimates) | Hardware |
+|---|---|---|---|
+| A. The sender reads the corners back and sends whole triangles | 8 | about 70 clocks: 3 reads and 3 writes plus finding the corners | a read port |
+| B. The unit keeps the corners in a small memory; a triangle is three vertex numbers, color and flags | 8 | about 18 clocks: one 32-bit word | 256 corners x 33 bits, half a BRAM36, and 3 reads per triangle |
+| C. No sharing: every 3 vertices are one triangle | 36 | about 84 clocks: 3 vertices | nothing |
+
+B with 256 corners: three 8-bit numbers, 4 color bits and 2 flags are 30 bits, one CPU write. 256 also covers a whole
+scene of about 300 triangles at once, so the CPU can sort triangles across objects (D014). 64 corners would only cover one object at a time.
+
+Recommendation: **B**. Least work for the CPU, and the cube feeder becomes a list of numbers. The half block comes from the
+divide table that is no longer needed (D025).
+
+*Answer:* **B**, with 256 corners (2026-12-28), decision [D027](decisions.md).
+
+### Q21: What sends the cube before there is a CPU?
+
+A small block plays the CPU's part: each frame it sends a matrix, 8 vertices and 12 triangles. The vertices and triangles never change, so they are
+constants. The question is where a new matrix comes from every frame.
+
+| Option | Hardware | Notes |
+|---|---|---|
+| A. Stored matrices, computed by a Python script | 256 matrices of 16 x 16 bits: 2 BRAM36 | plays back a loop: one turn in 256 frames, 4.3 seconds, 1.4 degrees per frame |
+| B. Built in hardware from an angle | a sine table, several multiplies and a state machine | any angle, but it is work the CPU will do in C, so it gets thrown away |
+| C. One fixed matrix | nothing | a still picture, so a broken picture swap would not show |
+
+128 matrices fit in 1 BRAM36, but a turn is then 2.1 seconds. Turning around two axes at once shows all 6 faces in a loop, each in its own color.
+
+Recommendation: **A**. The least hardware that still moves, and the script's matrices are also what the C code can be checked against
+later. The 2 blocks are freed when the CPU replaces this block.
+
+*Answer:* **A** (2026-12-28), decision [D028](decisions.md).
+
+### Q22: Geometry structure, ports and timing
+
+Contract in [geometry.md](geometry.md): three blocks and a wrapper, a matrix port, a vertex port and a triangle port, 17 clocks per
+vertex. It changes two things said earlier: no flag on the last vertex (Q7), and results are rounded down (Q18).
+
+*Answer:* approved (2026-12-28), decision [D029](decisions.md).
 
 ## CPU
 

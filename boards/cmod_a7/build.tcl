@@ -1,6 +1,6 @@
 # Builds build/video_demo.bit. From the repo root: vivado -mode batch -source boards/cmod_a7/build.tcl
 file mkdir build
-read_verilog -sv [concat [glob rtl/raster/*.sv] [glob rtl/video/*.sv] rtl/platform/clock_gen.sv [glob boards/cmod_a7/*.sv]]
+read_verilog -sv [concat rtl/pkg/tmac_pkg.sv [glob rtl/tensor/*.sv] [glob rtl/geom/*.sv] [glob rtl/raster/*.sv] [glob rtl/video/*.sv] rtl/platform/clock_gen.sv [glob boards/cmod_a7/*.sv]]
 read_xdc boards/cmod_a7/video_demo.xdc
 synth_design -top video_demo -part xc7a35tcpg236-1
 opt_design

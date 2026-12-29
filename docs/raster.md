@@ -76,5 +76,6 @@ A frame that takes longer shows the old picture for one more refresh.
 
 `boards/cmod_a7/triangle_demo.sv` sends the same two triangles every frame: the background (D020) in color 9, then a
 yellow one with corners (160.5, 20.25), (290, 200.75) and (40.125, 170), with `last` set. It holds the rasterizer and the whole
-video path, so everything except the clock and the button is simulated. `make cocotb` saves the frame it shows as
+video path, so everything except the clock is simulated. The board top now shows the cube
+([geometry.md](geometry.md#the-cube)), so this demo is a test only. `make cocotb` saves the frame it shows as
 `sim/triangle.png`.

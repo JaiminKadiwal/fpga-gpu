@@ -200,6 +200,75 @@ triangle itself is skipped. Cost: one input bit and two states.
 shares one pair of multipliers over 4 clocks. Doing it all at once would take 8 multipliers and save about 3 clocks per triangle:
 900 clocks for 300 triangles, 0.2% of a frame. The board demo draws one fixed triangle in place of the bouncing box.
 
+### D023: Matrix Q4.12, vertices Q8.8, 4th vertex value 16
+
+*Status: Accepted (2026-12-28). Answers Q6.*
+
+The transform unit supplies the 4th value itself, so a vertex is x, y, z. With 16 instead of 1 there, a matrix entry below 8 can
+hold a distance up to 128 in steps of 1/256. The matrix also holds the zoom and the screen center, divided by 256: screen
+x = 256 x (row 1 result) / (row 4 result), so going to pixels after the divide is a shift. Against floating point the largest error is
+0.66 pixels for a cube of half size 1 at distance 3, half that of Q8.8 everywhere, and 0.08 against 1.2 pixels for an object of half
+size 30 at distance 90. Q2.14 can't hold a distance above 2. Cost: two formats, and whoever builds the matrix divides its 4th column by 16.
+
+### D024: Vertices arrive one at a time over ready/valid
+
+*Status: Accepted (2026-12-28). Answers Q7.*
+
+The transform unit collects 4 vertices and starts the matrix engine by itself, so the sender knows nothing about groups of 4. The cube
+feeder and later the CPU drive the same port. A vertex memory would save the CPU from sending unchanged objects again, but at
+150 vertices that is about 1% of a frame, and it takes a BRAM36. It can be put in front of this port later. Cost: a flag on the last
+vertex, for counts that are not a multiple of 4.
+
+### D025: Long division, one result bit per clock
+
+*Status: Accepted (2026-12-28). Answers Q18.*
+
+x / w and y / w are computed side by side, about 18 clocks per vertex, from the matrix engine's full 34-bit sums. The result is
+exact up to the final rounding to 1/16 pixel, so the tests compare every bit. No BRAM and no DSP; the block set aside for
+a reciprocal table is free again. A CPU takes about 28 clocks to send a vertex, so the divider is not the limit. Cost: at
+most about 1.4 M vertices per second, against 25 M with a table.
+
+### D026: A triangle with an undrawable corner is dropped
+
+*Status: Accepted (2026-12-28). Answers Q19.*
+
+A corner is undrawable when w <= 0 (beside or behind the camera) or when its screen position is outside the rasterizer's range
+(D016). Those two tests cover everything the divide can't handle, so there is no separate nearest distance. Cutting
+the triangle at the camera would give the correct picture, but needs more divides and can turn one triangle into two; it can be
+added later as a block of its own. Cost: a large triangle close to the camera vanishes as a whole, so floors and
+walls have to be built from small pieces.
+
+### D027: Finished corners stay in a memory, triangles name them by number
+
+*Status: Accepted (2026-12-28). Answers Q20.*
+
+The transform unit keeps up to 256 screen corners, 33 bits each: x, y and one bit that says the corner can be drawn (D026). A triangle is three corner numbers, a
+color, `cull` and `last`: 30 bits, one CPU write. Each vertex is transformed once however many triangles use it, 8 instead of
+36 for a cube. 256 corners hold a scene of about 300 triangles, so the CPU can sort across objects (D014).
+Cost: half a BRAM36, 3 reads per triangle, and a triangle has to wait until its corners are finished.
+
+### D028: The cube's matrices are stored, one per frame
+
+*Status: Accepted (2026-12-28). Answers Q21.*
+
+Until the CPU exists, a small block sends one of 256 matrices computed by a Python script each frame, then the same vertices and triangles
+every time. One loop is 4.3 seconds. Building matrices in hardware would need a sine table and multiplies that the CPU makes useless.
+Cost: 2 BRAM36 until then, and the cube only plays its loop.
+
+### D029: Geometry contract
+
+*Status: Accepted (2026-12-28). Answers Q22. Changes a detail of D024 and one of D025.*
+
+`vertex_transform`, `persp_divide` and `tri_assembly` behind three ready/valid ports, with the order between them kept by hardware
+([geometry.md](geometry.md)). Two details differ from the earlier decisions:
+
+- No flag marks the last vertex (D024). A waiting triangle or matrix entry starts the engine with the vertices there are, so
+  the sender has less to do and can't hang the unit.
+- The divide rounds down instead of to nearest (D025). The error is below 1/16 pixel instead of 1/32, and on average every corner moves
+  the same 1/32 pixel. It saves a clock, an adder and an overflow check.
+
+The board top shows the cube instead of the still triangle.
+
 ## Tensor core
 
 Moved from tensor-mac with their reasoning. Block design: [tensor_core.md](tensor_core.md).

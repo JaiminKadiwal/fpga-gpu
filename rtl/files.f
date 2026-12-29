@@ -7,6 +7,10 @@ rtl/tensor/systolic_array.sv
 rtl/tensor/ctrl.sv
 rtl/tensor/skew_feeder.sv
 rtl/tensor/tile_engine.sv
+rtl/geom/vertex_transform.sv
+rtl/geom/persp_divide.sv
+rtl/geom/tri_assembly.sv
+rtl/geom/geometry.sv
 rtl/raster/tri_setup.sv
 rtl/raster/pixel_walker.sv
 rtl/raster/rasterizer.sv
@@ -18,3 +22,5 @@ rtl/video/test_pattern.sv
 rtl/video/scanout.sv
 rtl/video/video.sv
 boards/cmod_a7/triangle_demo.sv
+boards/cmod_a7/cube_feeder.sv
+boards/cmod_a7/cube_demo.sv

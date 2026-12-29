@@ -1,5 +1,9 @@
 """Reference model of the display path, written from docs/video.md: frame timing, default colors, test pattern."""
 import os
+import struct
+import zlib
+
+import numpy as np
 
 SIZES = dict(H_ACTIVE=640, H_FRONT=16, H_SYNC=96, H_BACK=48, V_ACTIVE=480, V_FRONT=10, V_SYNC=2, V_BACK=33)
 
@@ -37,3 +41,22 @@ class Screen:
         if x in (0, self.w - 1) or y in (0, self.h - 1):
             return 15
         return min(x * 8 // self.w, 7) + (8 if 2 * y >= self.h else 0)
+
+
+def frame_pins(screen, picture):
+    """One frame at the pins, lines x clocks x (rgb, hsync_n, vsync_n), for a picture of 12-bit colors shown 2 x 2."""
+    pins = np.zeros((screen.lines, screen.line, 3), dtype=np.int64)
+    pins[:screen.h, :screen.w, 0] = picture.repeat(2, axis=0).repeat(2, axis=1)
+    pins[:, :, 1] = [int(x not in screen.hs) for x in range(screen.line)]
+    pins[:, :, 2] = [[int(y not in screen.vs)] for y in range(screen.lines)]
+    return pins
+
+
+def save_png(path, rgb12):
+    """rgb12: height x width of 12-bit colors."""
+    h, w = rgb12.shape
+    rows = np.stack([(rgb12 >> s & 15) * 17 for s in (8, 4, 0)], axis=-1).astype(np.uint8)
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                     + chunk(b"IDAT", zlib.compress(b"".join(b"\0" + r.tobytes() for r in rows))) + chunk(b"IEND", b""))

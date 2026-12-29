@@ -124,6 +124,31 @@ tests can also run on a small screen; the defaults are 640 x 480 and 320 x 240.
 out the write ports, the swap handshake, `pattern_i`, `vblank_start_o` and the VGA pins. `framebuffer` and
 `test_pattern` have no reset: they hold only pixels, and `scanout` blanks the pins for the first clocks after one.
 
+## Geometry
+
+Contract, order rules and clock table in [geometry.md](geometry.md). The three inputs use ready/valid: hold `valid` and the data
+until `ready`. No `ready` depends on a `valid`.
+
+| Port of `geometry` | Dir | Width | Meaning |
+|---|---|---|---|
+| `mat_valid_i`, `mat_ready_o` | in, out | 1 | one matrix entry |
+| `mat_row_i`, `mat_col_i`, `mat_data_i` | in | 2, 2, 16 | which entry, and its value in Q4.12 |
+| `vtx_valid_i`, `vtx_ready_o` | in, out | 1 | one vertex |
+| `vtx_num_i`, `vtx_i` | in | 8, 3 lanes x 16 | the corner number to store it under, and x, y, z in Q8.8 |
+| `tri_valid_i`, `tri_ready_o` | in, out | 1 | one triangle |
+| `tri_num_i` | in | 3 lanes x 8 | its corner numbers |
+| `tri_color_i`, `tri_cull_i`, `tri_last_i` | in | 4, 1, 1 | passed on to the rasterizer |
+| `out_*` | | | drives the rasterizer's triangle port below |
+
+| Between the blocks | Width | Meaning |
+|---|---|---|
+| `flush_i` | 1 | level: a triangle is waiting, start with the vertices there are |
+| `empty_o` | 1 | level: no vertex anywhere in `vertex_transform` |
+| `out_x_o`, `out_y_o`, `out_w_o` | 34 | X, Y, W of one vertex, signed, 20 fraction bits, with ready/valid |
+| `out_valid_o` of `persp_divide` | 1 | pulse: number, `ok`, x and y of a finished corner, 17 clocks after its input was taken |
+| `busy_o` of `persp_divide` | 1 | level: a vertex is being divided, or its result is on the outputs |
+| `corners_done_i` | 1 | level: every vertex taken so far is stored |
+
 ## Rasterizer
 
 Contract and cycle table in [raster.md](raster.md). `FB_W` and `FB_H` are parameters, 320 and 240 by default:

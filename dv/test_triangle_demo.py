@@ -1,7 +1,5 @@
 """triangle_demo: one whole 640 x 480 frame at the VGA pins, after the swap that shows the first drawn picture,
 against the triangle model, the default palette and the frame timing. Saves the frame as sim/triangle.png."""
-import struct
-import zlib
 from pathlib import Path
 
 import numpy as np
@@ -10,22 +8,12 @@ from cocotb.clock import Clock
 from cocotb.triggers import FallingEdge
 
 from raster_model import coverage
-from video_model import DEFAULT_PALETTE, SIZES, Screen
+from video_model import DEFAULT_PALETTE, SIZES, Screen, frame_pins, save_png
 
 W, H = 320, 240
 TRIANGLE = [(160.5, 20.25), (290, 200.75), (40.125, 170)]
 BACKGROUND, YELLOW = 9, 12
 screen = Screen(SIZES)
-
-
-def save_png(path, rgb12):
-    """rgb12: height x width of 12-bit colors."""
-    h, w = rgb12.shape
-    rows = np.stack([(rgb12 >> s & 15) * 17 for s in (8, 4, 0)], axis=-1).astype(np.uint8)
-    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-    path.parent.mkdir(exist_ok=True)
-    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
-                     + chunk(b"IDAT", zlib.compress(b"".join(b"\0" + r.tobytes() for r in rows))) + chunk(b"IEND", b""))
 
 
 @cocotb.test()
@@ -50,10 +38,7 @@ async def one_frame(dut):
 
     inside = coverage([(int(x * 16), int(y * 16)) for x, y in TRIANGLE], W, H)
     picture = np.where(inside, DEFAULT_PALETTE[YELLOW], DEFAULT_PALETTE[BACKGROUND])
-    exp = np.zeros((screen.lines, screen.line, 3), dtype=np.int64)
-    exp[:screen.h, :screen.w, 0] = picture.repeat(2, axis=0).repeat(2, axis=1)
-    exp[:, :, 1] = [int(x not in screen.hs) for x in range(screen.line)]
-    exp[:, :, 2] = [[int(y not in screen.vs)] for y in range(screen.lines)]
+    exp = frame_pins(screen, picture)
     wrong = np.argwhere(got.reshape(exp.shape) != exp)
     assert len(wrong) == 0, f"{len(wrong)} wrong pin values, first at y, x, (rgb, hs, vs) = {wrong[0]}"
     assert inside.sum() > 1000

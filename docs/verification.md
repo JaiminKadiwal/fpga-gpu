@@ -25,10 +25,21 @@ were applied by hand and are not part of `make`.
 | `rasterizer` | cocotb, all outputs every clock vs an exact model and the cycle table: cases worked out by hand, the largest corners, random triangles (tiny, slivers, both windings, zero area, partly and fully off screen), random gaps and swap delays, resets while drawing, during the request and after the swap | 32 x 24 (4,000 random triangles), 320 x 240 (60) | 2,313,089 and 4,761,991 checks |
 | `rasterizer` | cocotb, shared edges: triangles cut into three and rectangles cut in two write each pixel exactly once | 32 x 24 (400 of each), 320 x 240 (12 of each) | 58,765 and 178,797 pixels, plus 1,118,716 and 2,844,498 checks on every clock |
 | `rasterizer` | formal: no write outside the picture, no write or new triangle during a swap, request held until acknowledged, waiting after any reset; covers reach a write to the last pixel and a whole swap | 320 x 240 (covers 8 x 4) | proven, k-induction |
+| `vertex_transform` | cocotb, every output on every clock vs a model of the order and timing rules: random vertices, matrix entries, flushes, stalls and resets, groups of 1 to 4; the largest and smallest sums the inputs can make | | 329,273 checks |
+| `persp_divide` | cocotb, every clock and result bit vs exact fractions: both ends of the range, one step inside and outside, W from its lowest to its highest value, resets at random clocks | 34 bits | 365,939 checks |
+| `persp_divide` | formal: result and "can be drawn" flag match their definition for every input | 6 bits | proven, k-induction |
+| `tri_assembly` | cocotb, every output on every clock vs a dictionary of corners: dropped triangles, dropped ones with `last`, stalls, resets | | 176,993 checks |
+| `geometry` | cocotb, 500 whole frames vs exact models, objects in front of, around and behind the camera, gaps, stalls, 55 resets mid-frame; the clock table for 1, 2, 3, 4, 8 and 40 vertices | | 194,479 checks |
+| `geometry` | formal: no matrix change or new vertex while the engine loads, results never overwritten, no corner write while a triangle reads, a triangle on offer doesn't change, `last` never lost. The matrix engine is replaced by its timing contract with open results | | proven, k-induction |
+| `cube_demo` | cocotb, three frames in a row at the VGA pins, each the next picture; the stored matrices vs the cube turned in floating point, largest corner error 0.085 pixels | 640 x 480 | 3,784,096 checks |
+| `cube_demo` | cocotb, pictures in the framebuffer far apart in the loop, all 6 faces seen in each run | `FRAME_STEP` 51, 113 | 4 pictures, 311,296 checks each |
 | `triangle_demo` | cocotb, one whole frame at the VGA pins, from the triangle's corners to the colors | 640 x 480 | 1,260,000 checks |
 
 The model in `dv/raster_model.py` asks every pixel of the screen on its own, with no bounding box and no steps, and
 applies the top-left rule by moving the pixel center an infinitely small amount instead of subtracting 1.
+
+The geometry models in `dv/geometry_model.py` use Python integers and fractions: no long division, no added 8 W. `cube_demo` saves its pictures as
+`sim/cube_<matrix>.png`. `cube_feeder` has no test of its own; the `cube_demo` runs cover it.
 
 `test_pattern` and `scanout` have no test of their own; the two `video` runs cover them. The video models are in
 `dv/video_model.py` and follow [video.md](video.md).
@@ -81,8 +92,18 @@ Deliberately broken RTL, each run against the test that should catch it:
 | `pixel_walker`: third edge ignored; row start not advanced; stops after one row; next row one pixel late; address not moved at a row end | `test_rasterizer` | wrong pixel or address |
 | `rasterizer`, start-up: edge counter not cleared; reset ignored while drawing, during a request or after the swap; state not reset | `test_rasterizer` | wrong edges; not ready after a reset (also fails the formal proof); unknown outputs |
 | `rasterizer`: color not stored; ready while drawing; `last` lost on a skipped triangle; request not held; doesn't wait for ack to drop | `test_rasterizer` | wrong color or handshake; the last two also fail the formal proof |
+| `vertex_transform`, order: matrix taken while vertices wait, or while the engine is busy; vertex taken into a closed group; start over results not handed out; no flush by a matrix entry, or by a triangle; `empty` ignores the engine, or the results | `test_vertex_transform`; `test_geometry` misses the matrix entry during a busy engine and `empty` without the results, which do no harm there | wrong ready or `empty`, wrong sums, or stuck. Taking a matrix entry while vertices wait, the closed group and the overwritten results also fail the formal proof |
+| `vertex_transform`, data: 4th value 1; W from row 2; numbers from the next group; 4 results for every group; lane not cleared; group closed at 3; sums cut to 32 bits | `test_vertex_transform`, `test_geometry` (misses the 32 bits: only the directed largest sums reach them) | wrong sums, numbers or clock |
+| `vertex_transform`: step, lane or matrix kept in a reset | `test_vertex_transform` | wrong ready, vertex or sums after a reset |
+| `persp_divide`: one bit short; 8 not taken off; no low or no high limit; y limit ignored; X unsigned; remainder not subtracted; divisor not stored; count kept in a reset | `test_persp_divide`, formal | wrong result, flag or clock |
+| `persp_divide`: high limit one step too far, low limit one step short | `test_persp_divide`, formal (`test_geometry` misses both) | wrong flag on the exact limit |
+| `persp_divide`: number not stored; `busy` drops one clock early | `test_persp_divide`, `test_geometry` | wrong number; triangle taken too early |
+| `tri_assembly`: `last` lost on a dropped triangle; corner 2 not checked; corners swapped; corner read twice; only 128 corners; bad corners sent on; cull not stored; a last triangle left out before it is read; doesn't wait for the corners; offer not held; reset ignored | `test_tri_assembly`, `test_geometry` | wrong triangle or clock; the first and the last four also fail the formal proof |
+| `geometry`: triangles don't wait for the divider | `test_geometry`, formal | corner read before it is written |
+| `cube_feeder`: frame stands still; no cull; `last` one triangle early; one triangle wound the wrong way; matrix entries one late; no background | `test_cube_demo` | wrong pixels |
+| `swap_ctrl`: acknowledges but never swaps | `test_cube_demo` | wrong picture at the pins |
 
-In the reset mutants of `pe`, `ctrl` and `skew_feeder` the registers also start at 0, so the failure comes from the missing reset and not
+In the reset mutants of `pe`, `ctrl`, `skew_feeder` and the geometry blocks the registers also start at 0, so the failure comes from the missing reset and not
 from unknown values at power-up.
 
 ## Board build
@@ -91,11 +112,12 @@ from unknown values at power-up.
 
 | Build | Setup slack | LUTs | Registers | BRAM36 | DSP |
 |---|---|---|---|---|---|
-| `video_demo`, routed, 25.175 MHz (39.7 ns) | 17.5 ns (hold 0.131 ns) | 618 | 380 | 20 of 50 | 4 of 90 |
+| `video_demo` with the cube, routed, 25.175 MHz (39.7 ns) | 19.6 ns (hold 0.046 ns) | 1,621 | 1,267 | 22.5 of 50 | 16 of 90 |
+| `geometry` alone, synthesis only | | 771 | 1,104 | 0.5 | 12 |
 | `rasterizer` alone, synthesis only | | 905 | 477 | 0 | 4 |
 
-The demo's two triangles are constants, so Vivado removes most of the corner registers there; the second row is the block
-with real inputs. The RTL has two multipliers. Vivado spends the other DSPs on a second copy of one product and on a subtraction.
+`cube_feeder` takes 2 of the BRAM36, the framebuffer 20 and the corner memory half of one. The engine's 4 multipliers for the unused matrix
+row are removed, which leaves 12 of 16. The rasterizer's RTL has two multipliers. Vivado spends the other DSPs on a second copy of one product and on a subtraction.
 
 `clock_gen` uses the Xilinx MMCM and is only checked by this build, not in simulation.
 

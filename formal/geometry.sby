@@ -1,0 +1,30 @@
+# SymbiYosys job: the order rules of the geometry unit (docs/geometry.md). Properties are in the `ifdef FORMAL blocks of
+# vertex_transform and tri_assembly. The matrix engine is replaced by its timing contract with open results
+# (tile_engine_model.sv) and the divider's own properties are left out: these rules must hold whatever the numbers are.
+
+[tasks]
+prf
+reach
+
+[options]
+prf: mode prove
+prf: depth 10
+reach: mode cover
+reach: depth 40
+
+[engines]
+smtbmc z3
+
+[script]
+read -sv tmac_pkg.sv persp_divide.sv
+read -define FORMAL=1
+read -sv tile_engine_model.sv vertex_transform.sv tri_assembly.sv geometry.sv
+prep -top geometry
+
+[files]
+../rtl/pkg/tmac_pkg.sv
+tile_engine_model.sv
+../rtl/geom/vertex_transform.sv
+../rtl/geom/persp_divide.sv
+../rtl/geom/tri_assembly.sv
+../rtl/geom/geometry.sv

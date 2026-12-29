@@ -1,5 +1,5 @@
 // video_demo.sv: board top for the display path. Shows the test pattern; while BTN0 is held, the
-// framebuffer with the triangle. The VGA Pmod has 2 bits per channel and gets the top 2 of 4.
+// framebuffer with the turning cube. The VGA Pmod has 2 bits per channel and gets the top 2 of 4.
 module video_demo (
     input  logic       clk12_i,
     input  logic       btn0_i,          // high while pressed
@@ -17,7 +17,7 @@ module video_demo (
 
     clock_gen u_clock_gen (.clk12_i(clk12_i), .clk_o(clk), .rst_o(rst));
 
-    triangle_demo u_demo (
+    cube_demo u_demo (
         .clk_i(clk), .rst_i(rst), .pattern_i(!btn_sync[1]),
         .vga_rgb_o(rgb), .vga_hsync_n_o(vga_hsync_n_o), .vga_vsync_n_o(vga_vsync_n_o)
     );

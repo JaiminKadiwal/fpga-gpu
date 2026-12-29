@@ -20,9 +20,13 @@ for item in filter(None, os.environ.get("PARAMS", "").split(",")):
     name, value = item.split("=")
     parameters[name.strip()] = int(value)
 
+# One build folder per run, so that runs can go side by side.
+build_dir = HERE / "sim_build" / "_".join([toplevel] + [f"{k}{v}" for k, v in parameters.items()])
+
 runner = get_runner("icarus")
 runner.build(sources=sources, hdl_toplevel=toplevel, parameters=parameters,
-             build_dir=HERE / "sim_build", timescale=("1ns", "1ps"), always=True)
-results = runner.test(hdl_toplevel=toplevel, test_module=module, timescale=("1ns", "1ps"))
+             build_dir=build_dir, timescale=("1ns", "1ps"), always=True)
+results = runner.test(hdl_toplevel=toplevel, test_module=module, timescale=("1ns", "1ps"),
+                      test_dir=ROOT, results_xml=str(build_dir / "results.xml"))   # $readmemh paths start at the repo root
 _, failed = get_results(results)
 sys.exit(1 if failed else 0)
