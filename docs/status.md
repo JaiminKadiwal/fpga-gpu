@@ -24,6 +24,4 @@ Numbers in [verification.md](verification.md).
 **Open, parked 2026-12-28 (no cable):** `video_demo` has never run on the board. Still to do: program it, see the test
 pattern on the monitor, then the turning cube (hold BTN0).
 
-Waiting on an explanation from memory: the engine import, the video path, the rasterizer and the geometry unit.
-
 Waiting on review: T005 to T008, T010 and T011 (Q9).
