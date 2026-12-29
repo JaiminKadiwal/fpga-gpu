@@ -123,3 +123,23 @@ tests can also run on a small screen; the defaults are 640 x 480 and 320 x 240.
 `scanout` also has the matching inputs and outputs for `vga_timing`, `framebuffer`, `palette` and `test_pattern`. `video` brings
 out the write ports, the swap handshake, `pattern_i`, `vblank_start_o` and the VGA pins. `framebuffer` and
 `test_pattern` have no reset: they hold only pixels, and `scanout` blanks the pins for the first clocks after one.
+
+## Rasterizer
+
+Contract and cycle table in [raster.md](raster.md). `FB_W` and `FB_H` are parameters, 320 and 240 by default:
+each at most 512, and FB_W x FB_H at most 131,072.
+
+| Port | Dir | Width | Meaning |
+|---|---|---|---|
+| `in_valid_i` | in | 1 | level: a triangle is on the inputs; hold it and them until `in_ready_o` |
+| `in_ready_o` | out | 1 | level: waiting for a triangle; it is taken on the edge where both are 1 |
+| `x_i`, `y_i` | in | 3 lanes x 16 | corners 0 to 2, signed Q12.4 pixels |
+| `color_i` | in | 4 | color number |
+| `cull_i` | in | 1 | skip this triangle if it is seen from behind |
+| `last_i` | in | 1 | final triangle of the frame: swap after it |
+| `wr_en_o`, `wr_addr_o`, `wr_data_o` | out | 1, 17, 4 | to `framebuffer`: y x 320 + x and the color |
+| `swap_req_o`, `swap_ack_i` | out, in | 1 | to and from `swap_ctrl` |
+
+There is no wait signal on the writes: the framebuffer takes one every clock. `in_ready_o` doesn't depend on
+`in_valid_i`. `tri_setup` and `pixel_walker` have no reset: every triangle loads their registers before use, and
+`wr_addr_o` means nothing while `wr_en_o` is 0.

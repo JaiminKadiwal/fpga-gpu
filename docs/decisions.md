@@ -117,6 +117,89 @@ Each stored pixel is shown 2 x 2, so it is read 4 times. The read port has no ot
 leaves nothing to hide from it. Alternative: a 320-pixel line buffer that reads each row once. It costs a memory and
 control logic, and only pays off if something else needs the read port.
 
+### D014: Firmware sorts the triangles, no depth buffer
+
+*Status: Accepted (2026-12-28). Answers Q3.*
+
+The CPU sends triangles far to near and the rasterizer draws them in that order, so near ones paint over far
+ones. A 16-bit depth buffer doesn't fit. An 8-bit one at 320 x 240 does, but takes 19 BRAM36, which brings the
+design to about 48 of 50, and needs a depth value per pixel. Cost: CPU time for the sort, and a wrong picture
+where triangles cut through each other or overlap in a cycle, so scenes have to avoid that. A single convex object
+such as a cube needs no sort, only skipping the faces that point away.
+
+### D015: Edge functions over the bounding box
+
+*Status: Accepted (2026-12-28). Answers Q10.*
+
+The rasterizer visits every pixel of the triangle's bounding box, one per clock, and draws it if three edge
+functions agree. They are exact integers and need no divide, so a shared edge can be proven free of gaps. Walking
+scanlines wastes fewer clocks but needs a rounded slope per edge. Cost: at least half of the visited pixels are
+empty, and a thin diagonal sliver is the worst case. If a scene runs out of time, leaving each row once the
+triangle has ended is an upgrade that changes no port.
+
+### D016: Corners are 16 bits with 4 fraction bits
+
+*Status: Accepted (2026-12-28). Answers Q11.*
+
+Signed Q12.4: steps of 1/16 pixel, from -2,048 to 2,047.94. Whole-pixel corners would make slow motion jump 2
+monitor pixels at a time. x and y together fit one 32-bit CPU write. The edge values are 33 bits signed, from the
+worst case: a tested pixel lies in the bounding box, so an edge value is at most width x height =
+65,535 x 65,535, just under 2^32, plus the sign. Cost: 33-bit adders, and triangles past the range have to be dropped or cut by
+whoever sends them.
+
+### D017: Pixels are tested at their center, with the top-left rule
+
+*Status: Accepted (2026-12-28). Answers Q12.*
+
+Pixel (x, y) is tested at (x + 0.5, y + 0.5). An edge value of 0 counts as inside only on a left edge or a flat top
+edge, so two triangles on opposite sides of a shared edge never both draw a pixel and never leave a gap. In
+hardware, 1 is subtracted from the other edges during setup, and each pixel then needs only three sign bits. Counting
+zero as inside everywhere would be free, but the edge would belong to whichever triangle came last. Cost: a small
+check per edge in setup.
+
+### D018: One bit per triangle chooses whether back faces are drawn
+
+*Status: Accepted (2026-12-28). Answers Q13.*
+
+Setup needs the sign of the triangle's area anyway, to know which side of the edges is inside. Clockwise on the
+screen is the front and is always drawn. Counterclockwise is the back: skipped when the triangle's cull bit is set, drawn when it
+is not. Zero area is never drawn. Solid objects set the bit and pay only setup time for hidden faces; flat objects
+leave it clear. Cost: one more input bit, and two paths to test.
+
+### D019: Setup cuts the bounding box to the screen
+
+*Status: Accepted (2026-12-28). Answers Q14.*
+
+Only pixels on the screen are visited. The corners don't change, so the edges stay exact, and a triangle fully off
+the screen ends after setup. Having the sender cut triangles would need divides and would round the new corners.
+Blocking the writes instead could cost 16.8 M clocks for one triangle. Cost: 4 comparisons.
+
+### D020: A frame starts with one triangle that covers the screen
+
+*Status: Accepted (2026-12-28). Answers Q15.*
+
+Corners (0, 0), (640, 0) and (0, 480) in the background color. Its bounding box is cut to the screen (D019) and every
+pixel center there is inside, so it takes the same 76,800 clocks as a separate clear block, plus setup, with no extra
+hardware. That leaves about 343,200 clocks per frame for the scene. Cost: a sender that forgets it sees the picture
+from two swaps ago.
+
+### D021: The rasterizer does the swap handshake
+
+*Status: Accepted (2026-12-28). Answers Q16.*
+
+The final triangle of a frame carries a `last` bit. The rasterizer draws it, runs the swap handshake
+([video.md](video.md#swapping-pictures)) and takes no triangle until that is over. The rule against writing during a swap is then kept by
+hardware and can be proven, and the bit stays in order if a FIFO is added in front. The bit counts even when the
+triangle itself is skipped. Cost: one input bit and two states.
+
+### D022: Three rasterizer blocks and a 4-clock setup
+
+*Status: Accepted (2026-12-28), with the rasterizer contract. Answers Q17.*
+
+`tri_setup` multiplies, `pixel_walker` only adds, `rasterizer` holds the state machine and the swap handshake. Setup
+shares one pair of multipliers over 4 clocks. Doing it all at once would take 8 multipliers and save about 3 clocks per triangle:
+900 clocks for 300 triangles, 0.2% of a frame. The board demo draws one fixed triangle in place of the bouncing box.
+
 ## Tensor core
 
 Moved from tensor-mac with their reasoning. Block design: [tensor_core.md](tensor_core.md).

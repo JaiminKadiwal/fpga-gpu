@@ -73,9 +73,8 @@ right after `swap_ack` rises (36,000 clocks), or the frame changes color partway
 
 ## Board demo
 
-`boards/cmod_a7/` builds a test for the display path: the test pattern, and while BTN0 is held, the framebuffer.
-`draw_demo` stands in for the rasterizer. It redraws the whole picture every frame, a red box bouncing over a
-checkerboard, and swaps it in. The VGA Pmod on JA gets the top 2 bits of each channel (D012).
+`boards/cmod_a7/` builds a test for the display path: the test pattern, and while BTN0 is held, the framebuffer
+with one triangle, redrawn every frame ([raster.md](raster.md#demo)). The VGA Pmod on JA gets the top 2 bits of each channel (D012).
 
 ## Default palette
 

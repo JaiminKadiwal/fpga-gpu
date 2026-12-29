@@ -1,0 +1,27 @@
+# SymbiYosys job: unbounded proof (k-induction) that the rasterizer never writes outside the picture, never writes or
+# takes a triangle during a swap, and keeps its side of the swap handshake. Properties are in the `ifdef FORMAL blocks.
+# The cover run, on an 8 x 4 picture, reaches a write to the last pixel and a whole swap.
+
+[tasks]
+prf
+reach
+
+[options]
+prf: mode prove
+prf: depth 10
+reach: mode cover
+reach: depth 50
+
+[engines]
+smtbmc z3
+
+[script]
+read -define FORMAL=1
+read -sv tri_setup.sv pixel_walker.sv rasterizer.sv
+reach: chparam -set FB_W 8 -set FB_H 4 rasterizer
+prep -top rasterizer
+
+[files]
+../rtl/raster/tri_setup.sv
+../rtl/raster/pixel_walker.sv
+../rtl/raster/rasterizer.sv

@@ -1,7 +1,8 @@
 # fpga-gpu: `make` runs everything. Targets: lint sim cocotb formal clean
 RTL    := $(shell grep -v -e "^\s*\#" -e "^\s*$$" rtl/files.f)
 TOPS   := mac pe systolic_array ctrl skew_feeder tile_engine \
-          vga_timing framebuffer swap_ctrl palette test_pattern scanout video draw_demo
+          tri_setup pixel_walker rasterizer \
+          vga_timing framebuffer swap_ctrl palette test_pattern scanout video triangle_demo
 PYTHON ?= python3
 
 # A 32 x 24 screen on a 40 x 30 frame: small enough to run many frames.
@@ -15,7 +16,8 @@ COCOTB_RUNS := mac pe \
                skew_feeder skew_feeder:N=4,DW=16 \
                tile_engine tile_engine:N=1,K=3 tile_engine:N=2,K=1 tile_engine:N=3,K=4 tile_engine:N=4,DW=16,K=4 \
                vga_timing:$(SMALL) framebuffer framebuffer:WIDTH=16,HEIGHT=12 swap_ctrl palette \
-               video:$(SMALL) video draw_demo draw_demo:WIDTH=40,HEIGHT=24,BOX=8
+               video:$(SMALL) video \
+               rasterizer:FB_W=32,FB_H=24 rasterizer triangle_demo
 
 .PHONY: all lint sim cocotb formal clean
 all: lint sim cocotb formal
@@ -39,6 +41,7 @@ cocotb:
 
 formal:
 	cd formal && sby -f --prefix out/mac mac.sby
+	cd formal && sby -f --prefix out/rasterizer rasterizer.sby
 
 clean:
 	rm -rf sim dv/sim_build dv/__pycache__ dv/results.xml formal/out

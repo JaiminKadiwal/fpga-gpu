@@ -7,7 +7,7 @@ depend on questions in [questions.md](questions.md).
 ## Pipeline
 
 ```
- buttons --> [ CPU (RISC-V soft core) + C firmware ]          game logic, scene, sorting (open: Q3, Q8)
+ buttons --> [ CPU (RISC-V soft core) + C firmware ]          game logic, scene, sorting (D014; open: Q8)
                      |  memory-mapped registers / commands (open: Q7)
                      v
              [ transform unit ]   4 x 4 matrix x 4 vertices per tile on tile_engine (N=4, K=4)
@@ -25,8 +25,7 @@ depend on questions in [questions.md](questions.md).
              [ palette ] -> [ VGA scanout 640 x 480 @ 60 Hz, each pixel shown 2 x 2 ] --> monitor
 ```
 
-Built and verified today: the tensor core (`tile_engine` and everything under it). See
-[status.md](status.md).
+Built today: the tensor core, the rasterizer and the video path. See [status.md](status.md).
 
 ## Clocks
 
@@ -49,7 +48,7 @@ MMCM. Everything runs on it (D011).
 | Palette 16 x 12 bit | 192 b | 0 | small enough for LUTs or registers |
 | CPU program + data, 32 KB | 256 Kb | 8 | size open with Q8 |
 | Reciprocal table for divide | | 1 | |
-| **Total so far** | | **~29 of 50** | a 16-bit depth buffer alone needs 76,800 x 16 bit: 38 blocks at 2,048 x 16 each, see Q3 |
+| **Total so far** | | **~29 of 50** | a 16-bit depth buffer alone needs 76,800 x 16 bit: 38 blocks at 2,048 x 16 each (D014) |
 
 ## Resource budget (estimates, checked against Vivado later)
 
@@ -58,7 +57,7 @@ MMCM. Everything runs on it (D011).
 | RISC-V CPU + bus + UART | 2,000 to 3,500 | 4 | 8 |
 | Transform unit (`tile_engine` N=4, DW=16) + wrapper | 500 to 1,500 | 16 | 0 |
 | Perspective divide | ~300 | 2 | 1 |
-| Rasterizer | 2,000 to 4,000 | 6 to 9 | 0 |
+| Rasterizer (measured) | 905 | 4 | 0 |
 | Framebuffer, palette, VGA | ~400 | 0 | 20 |
 | **Total** | **~6 k to 11 k of 20.8 k** | **~30 of 90** | **~29 of 50** |
 
@@ -70,7 +69,7 @@ MMCM. Everything runs on it (D011).
 | `rtl/tensor/` | matrix engine: `mac`, `pe`, `systolic_array`, `ctrl`, `skew_feeder`, `tile_engine` | built |
 | `rtl/video/` | VGA timing, framebuffer, swap, palette, test pattern, scanout | built |
 | `rtl/geom/` | transform wrapper, perspective divide | later |
-| `rtl/raster/` | triangle setup, edge walker, pixel writer | later |
+| `rtl/raster/` | `tri_setup`, `pixel_walker`, `rasterizer` | built |
 | `rtl/cpu/` | soft core, bus, memory-mapped registers | later |
 | `rtl/platform/` | `clock_gen` (MMCM and reset); button sync and debounce later | started |
 | `rtl/files.f` | compile order, packages first | |

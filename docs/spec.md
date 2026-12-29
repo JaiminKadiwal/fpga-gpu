@@ -29,7 +29,19 @@ Each requirement is testable and names how it is checked. Status: **Met** (verif
 | T8 | Sync active-high `rst_i` returns to idle with zeroed registers from any state | `test_ctrl`, `test_skew_feeder`, `test_mac`, `test_pe`, `test_tile_engine` (resets mid-tile) | Met |
 | T9 | N, DW, K per instance; derived widths can't be set by hand | `tmac_pkg` functions as `localparam`s | Met |
 
-## Transform unit, video, rasterizer, CPU, firmware
+## Rasterizer
+
+| ID | Requirement | Checked by | Status |
+|---|---|---|---|
+| R1 | Writes exactly the covered pixels, by the top-left rule at pixel centers, for any corners in signed Q12.4 | `test_rasterizer` | Met |
+| R2 | Triangles that share an edge write each pixel exactly once | `test_rasterizer` (`shared_edges`) | Met |
+| R3 | Never writes outside the picture | formal proof `formal/rasterizer.sby` | Met (320 x 240) |
+| R4 | 5 + P clocks for a box of P pixels, 3 for a skipped triangle | `test_rasterizer`, every clock | Met |
+| R5 | Skips zero-area triangles, and back faces when `cull` is set | `test_rasterizer` | Met |
+| R6 | Does the swap handshake after a triangle with `last`; no write and no triangle taken during it | `test_rasterizer`, formal proof | Met |
+| R7 | Meets 25.175 MHz on the Cmod A7-35T | Vivado timing report | Met |
+
+## Transform unit, video, CPU, firmware
 
 Requirements are written when each block's questions are answered. Proposed numbers so far
 (two 320 x 240 framebuffers at 4 bits per pixel, Q8.8 vertices) are in [decisions.md](decisions.md) and
