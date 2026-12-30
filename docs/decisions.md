@@ -362,6 +362,53 @@ test on the committed files, then installs GCC for RISC-V from Ubuntu, compiles 
 `gfx_end_frame` sends one extra triangle with three equal corners and `last` set. The rasterizer skips it and swaps (D021). Otherwise the program would have to mark its final triangle before
 sending it, which is awkward when objects are drawn by separate functions. Cost: about 7 clocks and one queue word per frame.
 
+### D042: The game is a space flyer with things that shatter
+
+*Status: Accepted (2026-12-30). Answers Q34.*
+
+A small ship flies through a field of crystals, and what it shoots breaks into spinning shards. Objects stand apart in open space, so drawing them far to near is
+enough without a depth buffer, and flat triangles suit the look. Moving dots show the ground, because a floor under the camera would need clipping. Cost: more parts than a
+puzzle (ship, shots, hits, a level), and objects have to leave the picture or break before they reach the camera.
+
+### D043: One energy bar is both ammunition and health
+
+*Status: Accepted (2026-12-30). Answers Q35.*
+
+The player starts with 100 energy. A shot costs 2, a crash 25, and a broken crystal throws out 8 shards that give 1 back each when caught. At 0 the game is over. So shooting
+is a choice, and the player has to fly into the wreckage. The values are a start, to be tuned by playing. Cost: the game must check the ship against every shard.
+
+### D044: Five push buttons, and PC keys until they are wired
+
+*Status: Accepted (2026-12-30). Answers Q36.*
+
+Up, down, left, right and fire are five buttons on a breadboard, on free pins with the FPGA's pull-up resistors, so the board needs no PC. This settles the number that D038
+left open. Until they are wired, a Python script on the PC sends key presses and releases over UART, and the game treats both the same. Cost: wiring, five more pins in the
+board top, and a small script.
+
+### D045: The camera flies behind the ship
+
+*Status: Accepted (2026-12-30). Answers Q37.*
+
+The ship is on the screen and the camera follows about half of its movement. The player sees the shards reach the ship, which D043 depends on, and things pass the ship before
+they vanish at the camera. Cost: one more object to draw, about 10,000 clocks (estimate), and a sight in front of the ship for aiming.
+
+### D046: The level is made of hand-made pieces
+
+*Status: Accepted (2026-12-30). Answers Q38.*
+
+The obstacles (D047) come in about 10 pieces of 6 seconds each. The first minute
+always has the same order, from easy to hard. After that the pieces come shuffled and faster until the energy runs out. So every piece can be tested to be playable, and a
+demo always starts the same. Cost: the pieces have to be designed, about 1 KB of the 32 KB.
+
+### D047: Living crystals that grow with the player's energy
+
+*Status: Accepted (2026-12-30). Answers Q39.*
+
+The story: the crystals are alive and feed on energy, and the ship carries the last of it through their field. The fuller the energy bar, the larger they grow: harder to
+pass, but with more shards to catch. At low energy they are small, which gives a chance to recover. Three kinds: a bloom (shoot its core and the petals fly off), thorns (a ring
+of spikes with a gap to fly through) and a star burr (three shots, many shards). A higher score brings new kinds and colors. Points grow with energy too, so that staying low
+on purpose doesn't pay. Everything is solid, so the hardware doesn't change. Cost: sizes change during play, so every piece must be passable at the largest size.
+
 ## Tensor core
 
 Moved from tensor-mac with their reasoning. Block design: [tensor_core.md](tensor_core.md).

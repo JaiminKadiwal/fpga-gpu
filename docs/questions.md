@@ -518,6 +518,86 @@ Made while writing the firmware (2026-12-29): `gfx_end_frame` sends an extra tri
 
 *Answer:* yes (2026-12-29), decision [D041](decisions.md).
 
+## Game
+
+### Q34: What kind of game?
+
+It has to suit flat triangles, 16 colors, no depth buffer and no clipping.
+
+- **A. Space flyer**: a ship flies through crystals and glass gates; what it shoots breaks into spinning shards. Separate objects in open space, easy to sort by
+  distance. Objects vanish when they reach the camera, so they must pass outside the picture or break first.
+- **B. Gem cutter**: turn one crystal and slice it with a plane to match a target. The least drawing and no sorting, but slow to play.
+- **C. Road racer** or **first-person maze**: large surfaces close to the camera, which need clipping or many small triangles.
+
+Recommendation: **A**.
+
+*Answer:* **A** (2026-12-30), decision [D042](decisions.md).
+
+### Q35: What does the player try to do, and how do they lose?
+
+In all three the ship flies forward by itself, and the player moves it up, down, left and right and shoots.
+
+- **A. Lives**: three hits and the game is over, shooting is free, points for every crystal. The simplest, but holding fire all the time is the best way to play.
+- **B. One energy bar**: a shot costs 2 of 100, a crash 25. A broken crystal throws out 8 shards, and each one the ship catches gives 1 back. At 0 the game is over. A
+  shot that hits pays off only if the player catches at least 3 of the shards, so they have to fly into the wreckage.
+- **C. Enemies that shoot back**: closest to the classics, but needs enemy movement, their shots, and more objects at once.
+
+Recommendation: **B**. The shards become part of the play, and it is one number in the code. The values are a start, to be tuned by playing.
+
+*Answer:* **B** (2026-12-30), decision [D043](decisions.md).
+
+### Q36: How is the game controlled?
+
+It needs five inputs: up, down, left, right and fire. The board has two buttons; `BUTTONS` has room for 8 (D038).
+
+- **A. Five push buttons on a breadboard**, wired to free pins, with the FPGA's own pull-up resistors. Works without a PC. Until they are there, a small Python script on
+  the PC sends key presses and releases over UART, and the game treats them like buttons.
+- **B. The PC keyboard only**, through that script. No wiring, but the board never works alone.
+- **C. The two board buttons**: left and right, with automatic fire. No wiring, but automatic fire doesn't go with D043, where every shot costs energy.
+
+A plain serial terminal is not enough for any of them: it sends a key when pressed but never says when it is let go.
+
+Recommendation: **A**, starting with the script.
+
+*Answer:* **A** (2026-12-30), decision [D044](decisions.md).
+
+### Q37: Where is the camera?
+
+- **A. Behind the ship**: the ship is on the screen, and the camera follows about half of its movement. The player sees the shards reach the ship, and things pass the
+  ship before they vanish at the camera. Cost: one more object, about 10,000 of 420,000 clocks (estimate), and a sight in front of the ship for aiming.
+- **B. In the cockpit**: no ship to draw, and aiming is simple. But shards are caught by flying into the camera, where they vanish, so the main rule of the game (D043) is
+  hard to see.
+
+Recommendation: **A**.
+
+*Answer:* **A** (2026-12-30), decision [D045](decisions.md).
+
+### Q38: How is the level made?
+
+Three kinds of things come toward the ship: crystals (one shot), big crystals (three shots, more shards) and glass gates (shoot the pane or steer around it).
+
+- **A. One fixed level** of about 90 seconds, placed by hand. It has an end, but is the same every time.
+- **B. Random and endless**: a new place for every object. Little to design, but it can make parts that are unfair or empty.
+- **C. Hand-made pieces**: about 10 pieces of 6 seconds each. The first minute always has the same order, from easy to hard. After that the pieces come shuffled and
+  faster, until the energy runs out. About 1 KB of the 32 KB for the pieces.
+
+Recommendation: **C**. Every piece can be tested to be playable, the first minute works as a demo, and the score gives a reason to play again.
+
+*Answer:* **C** (2026-12-30), decision [D046](decisions.md).
+
+### Q39: What are the large obstacles, and what is the story?
+
+Glass windows were the first plan. They don't belong in space (2026-12-30), so the obstacles need a reason to be there and more than one look.
+
+- **A. Living crystals that feed on energy**: they sense the ship's energy and grow toward it. The fuller the energy bar, the larger they are: harder to pass, but with more
+  shards to catch. When the bar is low they are small, which gives the player a chance to recover. A higher score brings new kinds and colors. Three kinds: a *bloom* (shoot
+  its core and the petals fly off), *thorns* (a ring of spikes with a gap to fly through) and a *star burr* (a tough ball of spikes, three shots). No change to the hardware.
+- **B. Glass windows** in a frame, solid or see-through. See-through needs one more bit through the queue, the geometry unit and the rasterizer.
+
+Recommendation: **A**. One rule gives the story, the difficulty and the variety.
+
+*Answer:* **A** (2026-12-30), decision [D047](decisions.md).
+
 ## Tensor core review
 
 ### Q9: Review the tile control decisions T005 to T011

@@ -19,7 +19,7 @@ Numbers in [verification.md](verification.md).
 
 ## Next
 
-1. **Game**: in C, on `fw/lib` ([firmware.md](firmware.md)). It also settles the buttons (D038).
+1. **Game**: in C, on `fw/lib` ([firmware.md](firmware.md)). A space flyer through living crystals: rules decided (D042 to D047), looks, ships and menu next.
 
 **Open, parked 2026-12-28 (no cable):** `video_demo` has never run on the board. Still to do: program it, see the test
 pattern on the monitor, then the turning cube (hold BTN0). After it `gpu_top`: the cube from C, and its text over UART.
